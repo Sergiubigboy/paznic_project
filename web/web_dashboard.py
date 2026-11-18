@@ -3725,6 +3725,404 @@ def set_theme():
     })
 
 
+
+# ============ BANI / PROIECTE (ex: Moviris) ============
+#
+# Un proiect are patru jurnale, toate în finance/projects.json:
+#   entries  — mișcări de bani:
+#                cheltuiala   bani ieșiți pe proiect; source = 'eu' (din buzunar)
+#                             sau 'sponsor' (din banii primiți ca să-i bagi)
+#                sponsorizare bani primiți CA SĂ-I BAGI (sponsori, granturi)
+#                incasare     bani primiți ÎNAPOI (vânzări, contracte, abonamente)
+#   time     — ore lucrate
+#   budgets  — plafon pe categorie de cheltuială
+#   events   — calendarul: taskuri, termene, plăți / încasări planificate
+#
+# O mișcare poate fi legată opțional de un cont: atunci se creează și
+# tranzacția reală în cont (tag 'project'), deci averea rămâne corectă fără
+# să scrii de două ori. Fără cont, e doar evidență.
+
+PROJECTS_FILE = os.path.join(FINANCE_DIR, "projects.json")
+PROJECT_ENTRY_KINDS = ('cheltuiala', 'sponsorizare', 'incasare')
+PROJECT_EVENT_KINDS = ('task', 'termen', 'plata', 'incasare', 'sponsorizare')
+PROJECT_STATUSES = ('activ', 'pauza', 'inchis')
+
+
+def _load_projects():
+    return _load_json_list(PROJECTS_FILE)
+
+
+def _save_projects(projects):
+    _save_json_list(PROJECTS_FILE, projects)
+
+
+def _find_project(projects, pid):
+    return next((p for p in projects if p.get('id') == pid), None)
+
+
+def _num(v, default=0.0):
+    try:
+        return float(v)
+    except (TypeError, ValueError):
+        return default
+
+
+def _valid_date(s):
+    try:
+        datetime.strptime(str(s), '%Y-%m-%d')
+        return True
+    except ValueError:
+        return False
+
+
+def _project_stats(p):
+    """Cifrele unui proiect. „Net” = ce ai primit înapoi minus ce ai băgat
+    tu din buzunar; sponsorizările nu sunt profitul tău, sunt bani de cheltuit."""
+    entries = p.get('entries', [])
+
+    def total(kind, source=None):
+        return round(sum(_num(e.get('amount')) for e in entries
+                         if e.get('kind') == kind and (source is None or e.get('source', 'eu') == source)), 2)
+
+    hours = round(sum(_num(t.get('hours')) for t in p.get('time', [])), 2)
+    spent_own = total('cheltuiala', 'eu')
+    spent_sponsor = total('cheltuiala', 'sponsor')
+    sponsor = total('sponsorizare')
+    income = total('incasare')
+    net = round(income - spent_own, 2)
+
+    spent_by_cat = {}
+    for e in entries:
+        if e.get('kind') == 'cheltuiala':
+            c = (e.get('category') or 'altele').strip().lower()
+            spent_by_cat[c] = round(spent_by_cat.get(c, 0) + _num(e.get('amount')), 2)
+    budgets = []
+    for b in p.get('budgets', []):
+        c = (b.get('category') or '').strip().lower()
+        planned = round(_num(b.get('amount')), 2)
+        used = spent_by_cat.get(c, 0)
+        budgets.append({'category': c, 'amount': planned, 'spent': used,
+                        'left': round(planned - used, 2),
+                        'pct': round(used / planned * 100, 1) if planned > 0 else None})
+
+    today = datetime.now().strftime('%Y-%m-%d')
+    open_events = [e for e in p.get('events', []) if not e.get('done')]
+    planned_out = round(sum(_num(e.get('amount')) for e in open_events if e.get('kind') == 'plata'), 2)
+    planned_in = round(sum(_num(e.get('amount')) for e in open_events if e.get('kind') in ('incasare', 'sponsorizare')), 2)
+
+    return {
+        'hours': hours,
+        'spent_own': spent_own,
+        'spent_sponsor': spent_sponsor,
+        'spent_total': round(spent_own + spent_sponsor, 2),
+        'sponsor': sponsor,
+        'sponsor_left': round(sponsor - spent_sponsor, 2),
+        'income': income,
+        'net': net,
+        'balance': round(income + sponsor - spent_own - spent_sponsor, 2),
+        'per_hour': round(net / hours, 2) if hours > 0 else None,
+        'budget_total': round(sum(b['amount'] for b in budgets), 2),
+        'budgets': budgets,
+        'spent_by_cat': spent_by_cat,
+        'planned_out': planned_out,
+        'planned_in': planned_in,
+        'overdue': len([e for e in open_events if e.get('date', '') < today]),
+        'open_events': len(open_events),
+    }
+
+
+def _projects_payload(projects):
+    out = []
+    for p in projects:
+        q = dict(p)
+        q['stats'] = _project_stats(p)
+        q['entries'] = sorted(p.get('entries', []), key=lambda e: e.get('date', ''), reverse=True)
+        q['time'] = sorted(p.get('time', []), key=lambda e: e.get('date', ''), reverse=True)
+        q['events'] = sorted(p.get('events', []), key=lambda e: e.get('date', ''))
+        out.append(q)
+
+    keys = ('hours', 'spent_own', 'spent_sponsor', 'spent_total', 'sponsor', 'income',
+            'net', 'balance', 'budget_total', 'planned_out', 'planned_in', 'overdue')
+    totals = {k: round(sum(_num(q['stats'][k]) for q in out), 2) for k in keys}
+    totals['per_hour'] = round(totals['net'] / totals['hours'], 2) if totals['hours'] > 0 else None
+    totals['count'] = len(out)
+    totals['active'] = len([q for q in out if q.get('status', 'activ') == 'activ'])
+    return {'projects': out, 'totals': totals}
+
+
+def _project_tx(project, entry, account_id):
+    """Tranzacția reală din cont pentru o mișcare de proiect."""
+    return {
+        'id': _new_id('tx'),
+        'account_id': account_id,
+        'amount': round(_num(entry['amount']), 2),
+        'type': 'out' if entry['kind'] == 'cheltuiala' else 'in',
+        'tag': 'project',
+        'note': f"{project.get('name', 'Proiect')}: {entry.get('note') or entry['kind']}",
+        'date': entry['date'],
+        'created_at': datetime.now().isoformat(),
+    }
+
+
+def _add_project_entry(projects, p, body):
+    """Validează și adaugă o mișcare de bani; întoarce (entry, eroare)."""
+    kind = body.get('kind')
+    if kind not in PROJECT_ENTRY_KINDS:
+        return None, 'Tip de mișcare invalid'
+    amount = _num(body.get('amount'), -1)
+    if amount <= 0:
+        return None, 'Sumă invalidă'
+    date = body.get('date') or datetime.now().strftime('%Y-%m-%d')
+    if not _valid_date(date):
+        return None, 'Dată invalidă'
+    entry = {
+        'id': _new_id('pe'),
+        'kind': kind,
+        'amount': round(amount, 2),
+        'date': date,
+        'note': (body.get('note') or '').strip()[:140],
+        'category': (body.get('category') or '').strip().lower()[:40] if kind == 'cheltuiala' else '',
+        'source': body.get('source') if kind == 'cheltuiala' and body.get('source') in ('eu', 'sponsor') else 'eu',
+        'account_id': '',
+        'tx_id': '',
+        'created_at': datetime.now().isoformat(),
+    }
+    account_id = body.get('account_id') or ''
+    if account_id:
+        fin = _load_finance()
+        if not any(a.get('id') == account_id for a in fin.get('accounts', [])):
+            return None, 'Cont inexistent'
+        tx = _project_tx(p, entry, account_id)
+        fin.setdefault('transactions', []).append(tx)
+        _save_finance(fin)
+        entry['account_id'] = account_id
+        entry['tx_id'] = tx['id']
+    p.setdefault('entries', []).append(entry)
+    return entry, None
+
+
+@app.route('/api/finance/projects', methods=['GET'])
+@requires_auth
+def finance_projects():
+    return jsonify(_projects_payload(_load_projects()))
+
+
+@app.route('/api/finance/project/save', methods=['POST'])
+@requires_auth
+def finance_project_save():
+    body = request.json or {}
+    name = (body.get('name') or '').strip()[:60]
+    if not name:
+        return jsonify({'status': 'error', 'message': 'Proiectul are nevoie de un nume'}), 400
+    projects = _load_projects()
+    pid = body.get('id')
+    p = _find_project(projects, pid) if pid else None
+    if pid and not p:
+        return jsonify({'status': 'error', 'message': 'Proiect inexistent'}), 404
+    if not p:
+        p = {'id': _new_id('prj'), 'entries': [], 'time': [], 'budgets': [], 'events': [],
+             'created_at': datetime.now().isoformat()}
+        projects.append(p)
+    p['name'] = name
+    p['description'] = (body.get('description') or '').strip()[:240]
+    p['status'] = body.get('status') if body.get('status') in PROJECT_STATUSES else p.get('status', 'activ')
+    color = (body.get('color') or '').strip()
+    p['color'] = color if _HEX_RE.match(color) else p.get('color', '#ff5a1f')
+    started = body.get('started') or p.get('started') or datetime.now().strftime('%Y-%m-%d')
+    p['started'] = started if _valid_date(started) else datetime.now().strftime('%Y-%m-%d')
+    _save_projects(projects)
+    return jsonify({'status': 'success', 'project': p})
+
+
+@app.route('/api/finance/project/delete', methods=['POST'])
+@requires_auth
+def finance_project_delete():
+    body = request.json or {}
+    projects = _load_projects()
+    p = _find_project(projects, body.get('id'))
+    if not p:
+        return jsonify({'status': 'error', 'message': 'Proiect inexistent'}), 404
+    # Tranzacțiile reale din conturi rămân: banii chiar s-au mișcat.
+    projects = [q for q in projects if q is not p]
+    _save_projects(projects)
+    return jsonify({'status': 'success'})
+
+
+@app.route('/api/finance/project/entry/add', methods=['POST'])
+@requires_auth
+def finance_project_entry_add():
+    body = request.json or {}
+    projects = _load_projects()
+    p = _find_project(projects, body.get('project_id'))
+    if not p:
+        return jsonify({'status': 'error', 'message': 'Proiect inexistent'}), 404
+    entry, err = _add_project_entry(projects, p, body)
+    if err:
+        return jsonify({'status': 'error', 'message': err}), 400
+    _save_projects(projects)
+    return jsonify({'status': 'success', 'entry': entry})
+
+
+@app.route('/api/finance/project/entry/delete', methods=['POST'])
+@requires_auth
+def finance_project_entry_delete():
+    body = request.json or {}
+    projects = _load_projects()
+    p = _find_project(projects, body.get('project_id'))
+    if not p:
+        return jsonify({'status': 'error', 'message': 'Proiect inexistent'}), 404
+    entry = next((e for e in p.get('entries', []) if e.get('id') == body.get('id')), None)
+    if not entry:
+        return jsonify({'status': 'error', 'message': 'Mișcare inexistentă'}), 404
+    if entry.get('tx_id'):
+        fin = _load_finance()
+        fin['transactions'] = [t for t in fin.get('transactions', []) if t.get('id') != entry['tx_id']]
+        _save_finance(fin)
+    p['entries'] = [e for e in p['entries'] if e is not entry]
+    for ev in p.get('events', []):
+        if ev.get('entry_id') == entry['id']:
+            ev['entry_id'] = ''
+            ev['done'] = False
+    _save_projects(projects)
+    return jsonify({'status': 'success'})
+
+
+@app.route('/api/finance/project/time/add', methods=['POST'])
+@requires_auth
+def finance_project_time_add():
+    body = request.json or {}
+    projects = _load_projects()
+    p = _find_project(projects, body.get('project_id'))
+    if not p:
+        return jsonify({'status': 'error', 'message': 'Proiect inexistent'}), 404
+    hours = _num(body.get('hours'), -1)
+    if hours <= 0 or hours > 24:
+        return jsonify({'status': 'error', 'message': 'Ore invalide (0–24)'}), 400
+    date = body.get('date') or datetime.now().strftime('%Y-%m-%d')
+    if not _valid_date(date):
+        return jsonify({'status': 'error', 'message': 'Dată invalidă'}), 400
+    item = {'id': _new_id('pt'), 'date': date, 'hours': round(hours, 2),
+            'note': (body.get('note') or '').strip()[:140]}
+    p.setdefault('time', []).append(item)
+    _save_projects(projects)
+    return jsonify({'status': 'success', 'time': item})
+
+
+@app.route('/api/finance/project/time/delete', methods=['POST'])
+@requires_auth
+def finance_project_time_delete():
+    body = request.json or {}
+    projects = _load_projects()
+    p = _find_project(projects, body.get('project_id'))
+    if not p:
+        return jsonify({'status': 'error', 'message': 'Proiect inexistent'}), 404
+    p['time'] = [t for t in p.get('time', []) if t.get('id') != body.get('id')]
+    _save_projects(projects)
+    return jsonify({'status': 'success'})
+
+
+@app.route('/api/finance/project/budgets', methods=['POST'])
+@requires_auth
+def finance_project_budgets():
+    """Înlocuiește lista de bugete a proiectului (categorie → plafon)."""
+    body = request.json or {}
+    projects = _load_projects()
+    p = _find_project(projects, body.get('project_id'))
+    if not p:
+        return jsonify({'status': 'error', 'message': 'Proiect inexistent'}), 404
+    seen, clean = set(), []
+    for b in body.get('budgets', []) or []:
+        c = (b.get('category') or '').strip().lower()[:40]
+        a = _num(b.get('amount'), -1)
+        if not c or a < 0 or c in seen:
+            continue
+        seen.add(c)
+        clean.append({'category': c, 'amount': round(a, 2)})
+    p['budgets'] = clean
+    _save_projects(projects)
+    return jsonify({'status': 'success', 'budgets': clean})
+
+
+@app.route('/api/finance/project/event/save', methods=['POST'])
+@requires_auth
+def finance_project_event_save():
+    body = request.json or {}
+    projects = _load_projects()
+    p = _find_project(projects, body.get('project_id'))
+    if not p:
+        return jsonify({'status': 'error', 'message': 'Proiect inexistent'}), 404
+    title = (body.get('title') or '').strip()[:100]
+    if not title:
+        return jsonify({'status': 'error', 'message': 'Evenimentul are nevoie de un titlu'}), 400
+    date = body.get('date') or ''
+    if not _valid_date(date):
+        return jsonify({'status': 'error', 'message': 'Dată invalidă'}), 400
+    kind = body.get('kind') if body.get('kind') in PROJECT_EVENT_KINDS else 'task'
+    amount = round(max(0.0, _num(body.get('amount'))), 2) if kind in ('plata', 'incasare', 'sponsorizare') else 0
+    eid = body.get('id')
+    ev = next((e for e in p.get('events', []) if e.get('id') == eid), None) if eid else None
+    if eid and not ev:
+        return jsonify({'status': 'error', 'message': 'Eveniment inexistent'}), 404
+    if not ev:
+        ev = {'id': _new_id('pv'), 'done': False, 'entry_id': ''}
+        p.setdefault('events', []).append(ev)
+    ev.update({'title': title, 'date': date, 'kind': kind, 'amount': amount,
+               'note': (body.get('note') or '').strip()[:240]})
+    _save_projects(projects)
+    return jsonify({'status': 'success', 'event': ev})
+
+
+@app.route('/api/finance/project/event/toggle', methods=['POST'])
+@requires_auth
+def finance_project_event_toggle():
+    """Bifează / debifează. Pentru o plată / încasare cu sumă, `log: true`
+    înregistrează și mișcarea de bani (opțional într-un cont)."""
+    body = request.json or {}
+    projects = _load_projects()
+    p = _find_project(projects, body.get('project_id'))
+    if not p:
+        return jsonify({'status': 'error', 'message': 'Proiect inexistent'}), 404
+    ev = next((e for e in p.get('events', []) if e.get('id') == body.get('id')), None)
+    if not ev:
+        return jsonify({'status': 'error', 'message': 'Eveniment inexistent'}), 404
+
+    if ev.get('done'):
+        ev['done'] = False   # mișcarea de bani deja făcută rămâne în jurnal
+        _save_projects(projects)
+        return jsonify({'status': 'success', 'event': ev})
+
+    entry = None
+    if body.get('log') and ev.get('kind') in ('plata', 'incasare', 'sponsorizare') and _num(ev.get('amount')) > 0:
+        entry, err = _add_project_entry(projects, p, {
+            'kind': 'cheltuiala' if ev['kind'] == 'plata' else ev['kind'],
+            'amount': ev['amount'],
+            'date': body.get('date') or datetime.now().strftime('%Y-%m-%d'),
+            'note': ev['title'],
+            'category': body.get('category') or '',
+            'source': body.get('source') or 'eu',
+            'account_id': body.get('account_id') or '',
+        })
+        if err:
+            return jsonify({'status': 'error', 'message': err}), 400
+        ev['entry_id'] = entry['id']
+    ev['done'] = True
+    _save_projects(projects)
+    return jsonify({'status': 'success', 'event': ev, 'entry': entry})
+
+
+@app.route('/api/finance/project/event/delete', methods=['POST'])
+@requires_auth
+def finance_project_event_delete():
+    body = request.json or {}
+    projects = _load_projects()
+    p = _find_project(projects, body.get('project_id'))
+    if not p:
+        return jsonify({'status': 'error', 'message': 'Proiect inexistent'}), 404
+    p['events'] = [e for e in p.get('events', []) if e.get('id') != body.get('id')]
+    _save_projects(projects)
+    return jsonify({'status': 'success'})
+
+
 if __name__ == '__main__':
     print("Pornesc Dashboard-ul Chronos...")
     app.run(host='0.0.0.0', port=5000, debug=True)

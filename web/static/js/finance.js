@@ -929,7 +929,7 @@ async function deleteDebt(id) {
 }
 
 /* ═══════════════ TABURI ═══════════════ */
-const TABS = ['conturi', 'investitii', 'pedrum', 'datorii'];
+const TABS = ['conturi', 'investitii', 'pedrum', 'datorii', 'proiecte'];
 const capId = s => s.charAt(0).toUpperCase() + s.slice(1);
 
 function switchTab(name) {
@@ -952,6 +952,7 @@ function registerPaletteActions() {
         { icon: '🤝', label: 'Datorie nouă', sub: 'bani', run: openDebtModal },
         { icon: '🚚', label: `Bani pe drum (${_inv.pending_count || 0})`, sub: 'tab', run: () => switchTab('pedrum') },
         { icon: '📦', label: 'Vezi stocul', sub: 'tab', run: () => switchTab('investitii') },
+        ...(window.pjPaletteActions ? window.pjPaletteActions() : []),
         ..._inventory.filter(i => (i.qty_remaining || 0) > 0).slice(0, 12).map(i => ({
             icon: '💰', label: `Vinde: ${i.name}`, sub: `${i.qty_remaining} buc.`,
             run: () => { switchTab('investitii'); setTimeout(() => openSellModal(i.id), 200); }

@@ -9,6 +9,7 @@
 
 {% block head_extra %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/finance.css') }}?v=3.0">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/finance-projects.css') }}?v=1.1">
 <script defer src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
 {% endblock %}
 
@@ -60,6 +61,8 @@
         <span class="seg-tab-count" id="cntPending">0</span></button>
     <button class="seg-tab"        id="tabDatorii"    onclick="switchTab('datorii')">🤝 Datorii
         <span class="seg-tab-count" id="cntDebts">0</span></button>
+    <button class="seg-tab"        id="tabProiecte"   onclick="switchTab('proiecte')">Proiecte
+        <span class="seg-tab-count" id="cntProjects">0</span></button>
   </div>
 
   <!-- ══════════════════ CONTURI ══════════════════ -->
@@ -272,6 +275,112 @@
       <input type="checkbox" id="showSettled" onchange="renderDebts()">
       Arată și datoriile reglate
     </label>
+  </section>
+
+  <!-- ═══════════ TAB: PROIECTE ═══════════
+       Proiecte care (vor) aduce bani: ore, bani băgați, sponsorizări,
+       încasări, bugete și calendarul cu ce urmează. Logica: finance-projects.js -->
+  <section class="tab-panel" id="panelProiecte">
+    <div class="stat-row pj-stats">
+      <div class="stat-card s-green">
+        <div class="sc-lbl">Cifră de afaceri</div>
+        <div class="sc-val" id="pjIncome">—</div>
+        <div class="sc-sub">tot ce ai încasat din proiecte</div>
+      </div>
+      <div class="stat-card s-orange">
+        <div class="sc-lbl">Băgat din buzunar</div>
+        <div class="sc-val" id="pjOwn">—</div>
+        <div class="sc-sub" id="pjOwnSub">—</div>
+      </div>
+      <div class="stat-card s-yellow">
+        <div class="sc-lbl">Sponsorizări primite</div>
+        <div class="sc-val" id="pjSponsor">—</div>
+        <div class="sc-sub" id="pjSponsorSub">—</div>
+      </div>
+      <div class="stat-card" id="pjNetCard">
+        <div class="sc-lbl">Net</div>
+        <div class="sc-val" id="pjNet">—</div>
+        <div class="sc-sub" id="pjNetSub">—</div>
+      </div>
+    </div>
+
+    <div class="sec-label">Toate proiectele
+      <button class="sec-action" onclick="openProjectModal()">+ Proiect nou</button>
+    </div>
+    <div class="pj-table-wrap">
+      <table class="pj-table">
+        <thead>
+          <tr>
+            <th>Proiect</th>
+            <th class="r">Ore</th>
+            <th class="r">Băgat (eu)</th>
+            <th class="r">Sponsorizări</th>
+            <th class="r">Încasat</th>
+            <th class="r">Net</th>
+            <th class="r">RON / oră</th>
+            <th>Buget</th>
+          </tr>
+        </thead>
+        <tbody id="pjTableBody"><tr><td colspan="8" class="empty-state">Se încarcă…</td></tr></tbody>
+        <tfoot id="pjTableFoot"></tfoot>
+      </table>
+    </div>
+
+    <!-- Fișa proiectului selectat -->
+    <div id="pjDetail" hidden>
+      <div class="sec-label" id="pjDetailLabel">Fișa proiectului</div>
+      <div class="card pj-sheet">
+        <div class="pj-sheet-head">
+          <span class="pj-swatch" id="pjdSwatch"></span>
+          <div class="pj-sheet-id">
+            <div class="pj-name" id="pjdName">—</div>
+            <div class="pj-desc" id="pjdDesc"></div>
+          </div>
+          <span class="chip" id="pjdStatus"></span>
+          <button class="btn btn-sm btn-ghost" onclick="editCurrentProject()">Editează</button>
+        </div>
+
+        <div class="pj-kpis" id="pjdKpis"></div>
+
+        <div class="btn-row pj-actions">
+          <button class="btn btn-sm" onclick="openEntryModal('cheltuiala')">− Cheltuială</button>
+          <button class="btn btn-sm" onclick="openEntryModal('sponsorizare')">+ Sponsorizare</button>
+          <button class="btn btn-sm btn-primary" onclick="openEntryModal('incasare')">+ Încasare</button>
+          <button class="btn btn-sm" onclick="openTimeModal()">+ Ore</button>
+          <button class="btn btn-sm" onclick="openEventModal(null, null, pjCurrentId)">+ În calendar</button>
+        </div>
+
+        <div class="pj-cols">
+          <div>
+            <div class="pj-sub">Bugete
+              <button class="sec-action" onclick="openBudgetModal()">Editează</button>
+            </div>
+            <div id="pjdBudgets"></div>
+          </div>
+          <div>
+            <div class="pj-sub">Jurnal <span class="faint" id="pjdLogCount"></span></div>
+            <div id="pjdLog" class="pj-log"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="sec-label">Calendar
+      <button class="sec-action" onclick="openEventModal()">+ Eveniment</button>
+    </div>
+    <div class="card pj-cal">
+      <div class="pj-cal-head">
+        <button class="icon-btn" onclick="pjCalMove(-1)" aria-label="Luna trecută">‹</button>
+        <div class="pj-cal-title" id="pjCalTitle">—</div>
+        <button class="icon-btn" onclick="pjCalMove(1)" aria-label="Luna viitoare">›</button>
+        <button class="btn btn-sm btn-ghost" onclick="pjCalMove(0)">Azi</button>
+        <div class="pj-cal-sum" id="pjCalSum"></div>
+      </div>
+      <div class="pj-cal-dow"><span>L</span><span>Ma</span><span>Mi</span><span>J</span><span>V</span><span>S</span><span>D</span></div>
+      <div class="pj-cal-grid" id="pjCalGrid"></div>
+    </div>
+    <div class="pj-sub pj-up-title" id="pjUpTitle">Urmează</div>
+    <div class="pj-upcoming" id="pjUpcoming"></div>
   </section>
 
 </div>
@@ -614,8 +723,192 @@
   </div>
 </div>
 
+<!-- ═══════════ PROIECTE: MODALE ═══════════ -->
+<div class="modal-overlay" id="projectModal">
+  <div class="modal">
+    <h2 id="projectModalTitle">Proiect nou</h2>
+    <input type="hidden" id="pjEditId">
+    <div class="form-group">
+      <label class="form-label" for="pjNameInput">Nume</label>
+      <input type="text" id="pjNameInput" class="form-input" placeholder="ex: Moviris" maxlength="60">
+    </div>
+    <div class="form-group">
+      <label class="form-label" for="pjDescInput">Ce e, pe scurt (opțional)</label>
+      <input type="text" id="pjDescInput" class="form-input" maxlength="240" placeholder="ex: ce face și pentru cine">
+    </div>
+    <div class="form-2col">
+      <div class="form-group">
+        <label class="form-label" for="pjStatusInput">Stare</label>
+        <select id="pjStatusInput" class="form-select">
+          <option value="activ">Activ</option>
+          <option value="pauza">Pe pauză</option>
+          <option value="inchis">Închis</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="pjStartedInput">Pornit pe</label>
+        <input type="date" id="pjStartedInput" class="form-input">
+      </div>
+    </div>
+    <div class="form-group">
+      <label class="form-label">Culoare</label>
+      <div class="pj-colors" id="pjColorPicker"></div>
+    </div>
+    <div class="btn-row" style="margin-top:20px">
+      <button class="btn btn-danger btn-sm" id="pjDeleteBtn" style="display:none" onclick="deleteProject()">Șterge proiectul</button>
+      <span class="spacer"></span>
+      <button class="btn btn-ghost" onclick="closeModal('projectModal')">Anulează</button>
+      <button class="btn btn-primary" onclick="saveProject()">Salvează</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="entryModal">
+  <div class="modal">
+    <h2 id="entryModalTitle">Mișcare de bani</h2>
+    <input type="hidden" id="peEventId">
+    <div class="seg-tabs pj-kind" role="radiogroup" aria-label="Tip">
+      <button type="button" class="seg-tab" data-kind="cheltuiala" onclick="setEntryKind('cheltuiala')">Cheltuială</button>
+      <button type="button" class="seg-tab" data-kind="sponsorizare" onclick="setEntryKind('sponsorizare')">Sponsorizare</button>
+      <button type="button" class="seg-tab" data-kind="incasare" onclick="setEntryKind('incasare')">Încasare</button>
+    </div>
+    <div class="form-hint pj-kind-hint" id="peKindHint"></div>
+    <div class="form-2col">
+      <div class="form-group">
+        <label class="form-label" for="peAmount">Sumă (RON)</label>
+        <input type="number" id="peAmount" class="form-input" min="0" step="0.01" inputmode="decimal" placeholder="0">
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="peDate">Data</label>
+        <input type="date" id="peDate" class="form-input">
+      </div>
+    </div>
+    <div class="form-2col" id="peSpendRow">
+      <div class="form-group">
+        <label class="form-label" for="peCategory">Categorie</label>
+        <input type="text" id="peCategory" class="form-input" list="pjCategoryList" maxlength="40" placeholder="ex: servere">
+        <datalist id="pjCategoryList"></datalist>
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="peSource">Din ce bani</label>
+        <select id="peSource" class="form-select">
+          <option value="eu">Din buzunarul meu</option>
+          <option value="sponsor">Din sponsorizare</option>
+        </select>
+      </div>
+    </div>
+    <div class="form-group">
+      <label class="form-label" for="peAccount">Mișcă și banii din cont (opțional)</label>
+      <select id="peAccount" class="form-select"></select>
+      <div class="form-hint">Dacă alegi un cont, se face și tranzacția reală acolo — nu mai scrii de două ori.</div>
+    </div>
+    <div class="form-group">
+      <label class="form-label" for="peNote">Notă</label>
+      <input type="text" id="peNote" class="form-input" maxlength="140" placeholder="ex: VPS pe 3 luni, sponsor X, primul client">
+    </div>
+    <div class="btn-row" style="margin-top:20px">
+      <button class="btn btn-ghost btn-sm" id="peJustTick" style="display:none" onclick="tickEventOnly()">Doar bifează</button>
+      <span class="spacer"></span>
+      <button class="btn btn-ghost" onclick="closeModal('entryModal')">Anulează</button>
+      <button class="btn btn-primary" onclick="saveEntry()">Salvează</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="timeModal">
+  <div class="modal">
+    <h2>Ore lucrate</h2>
+    <div class="form-2col">
+      <div class="form-group">
+        <label class="form-label" for="ptHours">Ore</label>
+        <input type="number" id="ptHours" class="form-input" min="0.25" max="24" step="0.25" inputmode="decimal" placeholder="ex: 2.5">
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="ptDate">Data</label>
+        <input type="date" id="ptDate" class="form-input">
+      </div>
+    </div>
+    <div class="btn-row pj-quick">
+      <button class="btn btn-sm" onclick="$('ptHours').value=0.5">30 min</button>
+      <button class="btn btn-sm" onclick="$('ptHours').value=1">1h</button>
+      <button class="btn btn-sm" onclick="$('ptHours').value=2">2h</button>
+      <button class="btn btn-sm" onclick="$('ptHours').value=4">4h</button>
+      <button class="btn btn-sm" onclick="$('ptHours').value=8">8h</button>
+    </div>
+    <div class="form-group" style="margin-top:14px">
+      <label class="form-label" for="ptNote">Pe ce (opțional)</label>
+      <input type="text" id="ptNote" class="form-input" maxlength="140" placeholder="ex: pitch pentru sponsori">
+    </div>
+    <div class="btn-row" style="margin-top:20px;justify-content:flex-end">
+      <button class="btn btn-ghost" onclick="closeModal('timeModal')">Anulează</button>
+      <button class="btn btn-primary" onclick="saveTime()">Salvează</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="budgetModal">
+  <div class="modal">
+    <h2>Bugete</h2>
+    <div class="form-hint" style="margin:-8px 0 14px">Cât îți permiți să cheltui pe fiecare categorie. Cheltuielile cu aceeași categorie se scad automat.</div>
+    <div id="pbRows" class="pj-budget-rows"></div>
+    <button class="btn btn-sm btn-ghost" onclick="addBudgetRow()">+ Categorie</button>
+    <div class="btn-row" style="margin-top:20px;justify-content:flex-end">
+      <button class="btn btn-ghost" onclick="closeModal('budgetModal')">Anulează</button>
+      <button class="btn btn-primary" onclick="saveBudgets()">Salvează</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="eventModal">
+  <div class="modal">
+    <h2 id="eventModalTitle">Eveniment nou</h2>
+    <input type="hidden" id="pvEditId">
+    <div class="form-2col">
+      <div class="form-group">
+        <label class="form-label" for="pvProject">Proiect</label>
+        <select id="pvProject" class="form-select"></select>
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="pvDate">Data</label>
+        <input type="date" id="pvDate" class="form-input">
+      </div>
+    </div>
+    <div class="form-group">
+      <label class="form-label" for="pvTitle">Ce</label>
+      <input type="text" id="pvTitle" class="form-input" maxlength="100" placeholder="ex: trimit deck-ul la sponsor, plată domeniu">
+    </div>
+    <div class="form-2col">
+      <div class="form-group">
+        <label class="form-label" for="pvKind">Tip</label>
+        <select id="pvKind" class="form-select" onchange="syncEventKind()">
+          <option value="task">Task</option>
+          <option value="termen">Termen limită</option>
+          <option value="plata">Plată (ies bani)</option>
+          <option value="incasare">Încasare (intră bani)</option>
+          <option value="sponsorizare">Sponsorizare (intră bani)</option>
+        </select>
+      </div>
+      <div class="form-group" id="pvAmountGroup">
+        <label class="form-label" for="pvAmount">Sumă (RON)</label>
+        <input type="number" id="pvAmount" class="form-input" min="0" step="0.01" inputmode="decimal" placeholder="0">
+      </div>
+    </div>
+    <div class="form-group">
+      <label class="form-label" for="pvNote">Detalii (opțional)</label>
+      <input type="text" id="pvNote" class="form-input" maxlength="240">
+    </div>
+    <div class="btn-row" style="margin-top:20px">
+      <button class="btn btn-danger btn-sm" id="pvDeleteBtn" style="display:none" onclick="deleteEvent()">Șterge</button>
+      <span class="spacer"></span>
+      <button class="btn btn-ghost" onclick="closeModal('eventModal')">Anulează</button>
+      <button class="btn btn-primary" onclick="saveEvent()">Salvează</button>
+    </div>
+  </div>
+</div>
+
 {% endblock %}
 
 {% block scripts %}
-<script src="{{ url_for('static', filename='js/finance.js') }}?v=3.0"></script>
+<script src="{{ url_for('static', filename='js/finance.js') }}?v=4.0"></script>
+<script src="{{ url_for('static', filename='js/finance-projects.js') }}?v=1.1"></script>
 {% endblock %}

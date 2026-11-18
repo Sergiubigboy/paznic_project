@@ -464,7 +464,14 @@ window.Chronos = (function () {
 
         refreshState();
         stateTimer = setInterval(refreshState, 90000);
-        document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshState(); });
+        // La revenirea în tab: împrospătare, dar cel mult o dată la 20s
+        // (unele ferestre/panouri comută vizibilitatea de mai multe ori pe secundă)
+        let lastVisRefresh = 0;
+        document.addEventListener('visibilitychange', () => {
+            if (document.hidden || Date.now() - lastVisRefresh < 20000) return;
+            lastVisRefresh = Date.now();
+            refreshState();
+        });
     }
 
     /* ─────────────── BADGE-URI NAVIGAȚIE ─────────────── */
