@@ -22,6 +22,11 @@ window.Chronos = (function () {
         .replace(/&/g, '&amp;').replace(/</g, '&lt;')
         .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
+    // Iconiță din sprite-ul SVG (base.html) sau, pentru acțiunile vechi de pagină, textul ca atare
+    const icon = name => /^i-[a-z]+$/.test(name || '')
+        ? `<svg class="ico"><use href="#${name}"/></svg>`
+        : (name ? esc(name) : '·');
+
     function toast(msg, type) {
         const el = $('#flashMsg');
         if (!el) return;
@@ -53,7 +58,7 @@ window.Chronos = (function () {
             const lite = html.getAttribute('data-fx') === 'lite';
             html.setAttribute('data-fx', lite ? 'full' : 'lite');
             store.set('fx', lite ? 'full' : 'lite');
-            toast(lite ? '✨ Efecte complete pornite' : '🪶 Mod ușor — economisește resurse', 'info');
+            toast(lite ? 'Efecte complete pornite' : 'Mod ușor — economisește resurse', 'info');
             closeSheet();
         });
 
@@ -66,15 +71,15 @@ window.Chronos = (function () {
     /* ─────────────── COMMAND PALETTE ─────────────── */
 
     const NAV_ITEMS = [
-        { icon: '🏠', label: 'Acasă',           sub: 'panoul principal',      href: '/' },
-        { icon: '📘', label: 'Jurnal',          sub: 'intrări zilnice',       href: '/journal' },
-        { icon: '🎯', label: 'Taskuri',         sub: 'targeturi & remindere', href: '/targets' },
-        { icon: '🫀', label: 'Health',          sub: 'mese, suplimente, sală', href: '/health' },
-        { icon: '💰', label: 'Bani',            sub: 'conturi & investiții',  href: '/bani' },
-        { icon: '⚡', label: 'Electronics Lab', sub: 'componente & proiecte', href: '/electronics' },
-        { icon: '🪄', label: 'Automatizări',    sub: 'lumini, muzică, alarme', href: '/automations' },
-        { icon: '⌨️', label: 'Terminal',        sub: 'comenzi brute',         href: '/terminal' },
-        { icon: '⚙️', label: 'Setări',          sub: 'fișiere & config',      href: '/settings' }
+        { icon: 'i-home',     label: 'Acasă',           sub: '01 · panoul principal',      href: '/' },
+        { icon: 'i-journal',  label: 'Jurnal',          sub: '02 · intrări zilnice',       href: '/journal' },
+        { icon: 'i-target',   label: 'Taskuri',         sub: '03 · targeturi & remindere', href: '/targets' },
+        { icon: 'i-health',   label: 'Health',          sub: '04 · mese, suplimente, sală', href: '/health' },
+        { icon: 'i-money',    label: 'Bani',            sub: '05 · conturi & investiții',  href: '/bani' },
+        { icon: 'i-lab',      label: 'Electronics Lab', sub: '06 · componente & proiecte', href: '/electronics' },
+        { icon: 'i-auto',     label: 'Automatizări',    sub: '07 · lumini, muzică, alarme', href: '/automations' },
+        { icon: 'i-terminal', label: 'Terminal',        sub: '08 · comenzi brute',         href: '/terminal' },
+        { icon: 'i-settings', label: 'Setări',          sub: '09 · fișiere & config',      href: '/settings' }
     ];
 
     // Acțiuni globale + cele înregistrate de pagina curentă
@@ -83,19 +88,19 @@ window.Chronos = (function () {
 
     function globalActions() {
         return [
-            { icon: '🧠', label: 'Vorbește cu Chronos', sub: 'Ctrl+J',  run: () => togglePanel(true) },
+            { icon: 'i-chronos', label: 'Vorbește cu Chronos', sub: 'Ctrl+J',  run: () => togglePanel(true) },
             { icon: '💸', label: 'Investiție nouă',      sub: 'Bani',    href: '/bani#invest' },
             { icon: '📥', label: 'Adaugă bani în cont',  sub: 'Bani',    href: '/bani' },
             { icon: '✏️', label: 'Scrie în jurnal',      sub: 'Jurnal',  href: '/journal' },
             { icon: '🎯', label: 'Target nou',           sub: 'Taskuri', href: '/targets' },
-            { icon: html.getAttribute('data-fx') === 'lite' ? '✨' : '🪶',
+            { icon: 'i-fx',
               label: html.getAttribute('data-fx') === 'lite' ? 'Pornește efectele complete' : 'Mod ușor (economie resurse)',
               sub: 'aspect',
               run: () => {
                   const lite = html.getAttribute('data-fx') === 'lite';
                   html.setAttribute('data-fx', lite ? 'full' : 'lite');
                   store.set('fx', lite ? 'full' : 'lite');
-                  toast(lite ? '✨ Efecte complete' : '🪶 Mod ușor activat', 'info');
+                  toast(lite ? 'Efecte complete pornite' : 'Mod ușor activat', 'info');
               } }
         ];
     }
@@ -136,7 +141,7 @@ window.Chronos = (function () {
                 const i = cmdkRows.length;
                 cmdkRows.push(it);
                 out += `<div class="cmdk-item" data-i="${i}" role="option">
-                    <span class="ck-ico">${it.icon || '•'}</span>
+                    <span class="ck-ico">${icon(it.icon)}</span>
                     <span>${esc(it.label)}</span>
                     ${it.sub ? `<span class="ck-sub">${esc(it.sub)}</span>` : ''}
                 </div>`;
@@ -145,10 +150,10 @@ window.Chronos = (function () {
 
         if (query) {
             const i = cmdkRows.length;
-            cmdkRows.push({ icon: '🧠', label: `Întreabă-l pe Chronos: „${q}”`, ask: q });
+            cmdkRows.push({ icon: 'i-chronos', label: `Întreabă-l pe Chronos: „${q}”`, ask: q });
             out += `<div class="cmdk-group">Chronos</div>
                 <div class="cmdk-item" data-i="${i}" role="option">
-                    <span class="ck-ico">🧠</span><span>Întreabă-l pe Chronos: „${esc(q)}”</span>
+                    <span class="ck-ico">${icon('i-chronos')}</span><span>Întreabă-l pe Chronos: „${esc(q)}”</span>
                     <span class="ck-sub">Enter</span>
                 </div>`;
         }
@@ -206,7 +211,7 @@ window.Chronos = (function () {
 
     const Theme = (function () {
         const PRESETS = [
-            { name: 'Violet',      hex: '#8b7aff' },
+            { name: 'Semnal',      hex: '#ff5a1f' },
             { name: 'Turcoaz',     hex: '#2de2b0' },
             { name: 'Roz',         hex: '#ff6bcb' },
             { name: 'Albastru',    hex: '#4ea8ff' },
@@ -216,7 +221,7 @@ window.Chronos = (function () {
             { name: 'Auriu',       hex: '#e8c44d' }
         ];
 
-        let current = { mode: store.get('theme.mode', 'manual'), color: '#8b7aff', resolved: '#8b7aff', live: true };
+        let current = { mode: store.get('theme.mode', 'manual'), color: '#ff5a1f', resolved: '#ff5a1f', live: true };
         let wledTimer = null;
 
         function hexToRgb(hex) {
@@ -232,8 +237,11 @@ window.Chronos = (function () {
             html.style.setProperty('--primary-rgb', `${r},${g},${b}`);
             html.style.setProperty('--primary-dim', `rgba(${r},${g},${b},.10)`);
             html.style.setProperty('--primary-soft', `rgba(${r},${g},${b},.14)`);
-            html.style.setProperty('--primary-glow', `rgba(${r},${g},${b},.40)`);
-            html.style.setProperty('--border-glow', `rgba(${r},${g},${b},.32)`);
+            html.style.setProperty('--primary-glow', `rgba(${r},${g},${b},.42)`);
+            html.style.setProperty('--border-glow', `rgba(${r},${g},${b},.38)`);
+            // Textul de pe butoanele pline: închis pe accente luminoase, deschis pe cele închise
+            const lum = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
+            html.style.setProperty('--on-primary', lum > 0.42 ? '#160903' : '#fff8ee');
             if (persist) store.set('theme.resolved', hex);
         }
 
@@ -298,8 +306,8 @@ window.Chronos = (function () {
 
     function applyMood(st) {
         if (!st) return;
-        html.style.setProperty('--mood', st.color || '#8b7aff');
-        html.style.setProperty('--mood-rgb', st.color_rgb || '139,122,255');
+        html.style.setProperty('--mood', st.color || '#ff5a1f');
+        html.style.setProperty('--mood-rgb', st.color_rgb || '255,90,31');
         html.style.setProperty('--mood-bpm', (st.pulse || 5.5) + 's');
         const mt = $('#cpMoodText'); if (mt) mt.textContent = st.mood_label || '—';
         const rm = $('#railMood'); if (rm) rm.textContent = st.mood_short || 'sistem activ';
@@ -529,6 +537,84 @@ window.Chronos = (function () {
         $$('[data-counter]').forEach(el => obs.observe(el));
     }
 
+    /* ─────────────── TIMP: cadranul din logo + citirea din rail ───────────────
+       Un singur timer pe minut, aliniat la începutul minutului. Acul face un
+       „pas" (tranziție CSS scurtă), apoi stă — nimic nu se mișcă între pași. */
+
+    function isoWeek(d) {
+        const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+        const day = t.getUTCDay() || 7;
+        t.setUTCDate(t.getUTCDate() + 4 - day);
+        const y0 = new Date(Date.UTC(t.getUTCFullYear(), 0, 1));
+        return Math.ceil(((t - y0) / 86400000 + 1) / 7);
+    }
+
+    function tickTime() {
+        const n = new Date();
+        html.style.setProperty('--dial-rot', ((Math.floor(n.getTime() / 60000) % 60000) * 6) + 'deg');
+        const y0 = new Date(n.getFullYear(), 0, 1);
+        const doy = Math.floor((n - y0) / 86400000) + 1;
+        const days = ((n.getFullYear() % 4 === 0 && n.getFullYear() % 100 !== 0) || n.getFullYear() % 400 === 0) ? 366 : 365;
+        const pad = v => String(v).padStart(2, '0');
+        const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+        set('rrDay', `${doy}/${days}`);
+        set('rrWeek', pad(isoWeek(n)));
+        set('rrClock', `${pad(n.getHours())}:${pad(n.getMinutes())}`);
+        set('tbRev', `${String(n.getFullYear()).slice(2)}.${pad(n.getMonth() + 1)}.${pad(n.getDate())}`);
+    }
+
+    function initTime() {
+        tickTime();
+        const msToNext = 60000 - (Date.now() % 60000) + 30;
+        setTimeout(() => {
+            tickTime();
+            setInterval(() => { if (!document.hidden) tickTime(); }, 60000);
+        }, msToNext);
+        document.addEventListener('visibilitychange', () => { if (!document.hidden) tickTime(); });
+    }
+
+    /* ─────────────── HAOS → ORDINE (titluri) ───────────────
+       Textul pornește din caractere aleatoare și se „adună" de la stânga la
+       dreapta, ~0.6s, o singură dată. setInterval scurt, oprit la final. */
+
+    const GLYPHS = 'ABCDEFGHIJKLMNOPRSTUVXZ0123456789#%&+=/<>¤§';
+    const reduceMotion = () => window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    function scramble(el, text) {
+        if (!el) return;
+        const target = text != null ? String(text) : el.textContent;
+        clearInterval(el._scr);
+        if (reduceMotion() || !target.trim()) { el.textContent = target; return; }
+        const chars = Array.from(target);
+        const lock = chars.map((c, i) => (c === ' ' ? 0 : 3 + i * 0.85 + Math.random() * 5));
+        const last = Math.max(...lock);
+        let f = 0;
+        el.classList.add('scrambling');
+        el.setAttribute('aria-label', target);
+        el._scr = setInterval(() => {
+            f++;
+            let out = '';
+            for (let i = 0; i < chars.length; i++) {
+                if (f >= lock[i]) out += esc(chars[i]);
+                else out += `<span class="sc-ch">${GLYPHS[(Math.random() * GLYPHS.length) | 0]}</span>`;
+            }
+            el.innerHTML = out;
+            if (f >= last) {
+                clearInterval(el._scr);
+                el.textContent = target;
+                el.classList.remove('scrambling');
+                el.removeAttribute('aria-label');
+            }
+        }, 30);
+    }
+
+    function initScramble() {
+        $$('[data-scramble]').forEach(h => {
+            const t = h.querySelector('.pt-text') || h;
+            scramble(t, t.textContent.trim());
+        });
+    }
+
     /* ─────────────── BOOT ─────────────── */
 
     function boot() {
@@ -537,6 +623,8 @@ window.Chronos = (function () {
         initChronos();
         initReveal();
         initCounters();
+        initTime();
+        initScramble();
         loadBadges();
         Theme.init();
     }
@@ -553,6 +641,7 @@ window.Chronos = (function () {
         refreshReveal: initReveal,
         refreshCounters: initCounters,
         refreshState,
+        scramble,
         theme: Theme
     };
 })();

@@ -110,8 +110,9 @@
 .term-send-btn {
     width: 42px; height: 42px; flex: 0 0 42px;
     border-radius: var(--radius-xs); border: none; cursor: pointer;
-    background: linear-gradient(135deg, var(--primary), #6d5cf0);
-    color: #fff; font-size: 15px;
+    background: var(--primary);
+    color: var(--on-primary); font-size: 15px;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.28), 0 2px 0 rgba(0,0,0,.6);
     transition: filter var(--t-fast), transform var(--t-fast);
 }
 .term-send-btn:hover { filter: brightness(1.12); }

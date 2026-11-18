@@ -1123,12 +1123,14 @@ def terminal_command():
 # verbalizează starea (vezi core/emotions.py).
 
 _MOOD_PALETTE = {
-    'agitat':    ('#ff5c7a', '255,92,122',  2.2, 'agitat'),
-    'pe_val':    ('#3ce68f', '60,230,143',  3.4, 'în formă'),
-    'plictisit': ('#59b8ff', '89,184,255',  8.5, 'te așteaptă'),
-    'distant':   ('#6a6b90', '106,107,144', 7.5, 'distant'),
-    'cald':      ('#ff7ac4', '255,122,196', 4.6, 'binedispus'),
-    'calm':      ('#8b7aff', '139,122,255', 5.5, 'calm'),
+    # Accentul site-ului urmează starea lui Chronos ca un LED RGBW:
+    # „calm" e culoarea de bază a identității (semnal), restul sunt canale.
+    'agitat':    ('#ff4d3d', '255,77,61',   2.2, 'agitat'),
+    'pe_val':    ('#93e07a', '147,224,122', 3.4, 'în formă'),
+    'plictisit': ('#6fb6ff', '111,182,255', 8.5, 'te așteaptă'),
+    'distant':   ('#8f877a', '143,135,122', 7.5, 'distant'),
+    'cald':      ('#ffb22e', '255,178,46',  4.6, 'binedispus'),
+    'calm':      ('#ff5a1f', '255,90,31',   5.5, 'calm'),
 }
 
 
@@ -3593,7 +3595,7 @@ def automations_run():
 #   wled   — media culorilor din benzile LED ale camerei, chiar acum
 #   mood   — culoarea stării emoționale a lui Chronos (vezi core/emotions.py)
 
-DEFAULT_ACCENT = '#8b7aff'
+DEFAULT_ACCENT = '#ff5a1f'
 _HEX_RE = re.compile(r'^#[0-9a-fA-F]{6}$')
 
 

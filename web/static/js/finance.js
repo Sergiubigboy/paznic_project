@@ -247,7 +247,7 @@ function renderLineChart(labels, values, accId) {
     const ctx = $('lineChart')?.getContext('2d');
     if (!ctx) return;
     if (_lineChart) _lineChart.destroy();
-    let color = '#8b7aff';
+    let color = getComputedStyle(document.documentElement).getPropertyValue('--primary').trim() || '#ff5a1f';
     if (accId && accId !== 'all') { const a = _accounts.find(x => x.id === accId); if (a) color = a.color; }
     _lineChart = new Chart(ctx, {
         type: 'line',

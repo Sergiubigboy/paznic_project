@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <meta name="theme-color" content="#06060e">
+    <meta name="theme-color" content="#0b0a09">
     <!-- Aplicație pe ecranul principal (iPhone: Share → Adaugă pe ecranul principal) -->
     <link rel="manifest" href="{{ url_for('static', filename='manifest.webmanifest') }}">
     <link rel="apple-touch-icon" href="{{ url_for('static', filename='icons/apple-touch-icon.png') }}">
@@ -28,71 +28,120 @@
             d.setAttribute('data-fx', fx);
             d.setAttribute('data-rail', localStorage.getItem('chronos.rail') || 'full');
 
-            // Aplică ultima culoare de accent cunoscută înainte de primul paint,
-            // ca să nu clipească din violet în culoarea aleasă. chronos-ui.js
-            // confirmă/actualizează asta după ce răspunde /api/theme.
+            // Ultima culoare de accent cunoscută, ca să nu clipească la încărcare.
+            // Violetul vechi (#8b7aff, din v3) e ignorat — identitatea nouă e alta.
+            // chronos-ui.js confirmă/actualizează după ce răspunde /api/theme.
             var accent = localStorage.getItem('chronos.theme.resolved');
-            if (accent && /^#[0-9a-fA-F]{6}$/.test(accent)) {
+            if (accent && /^#[0-9a-fA-F]{6}$/.test(accent) && accent.toLowerCase() !== '#8b7aff') {
                 var r = parseInt(accent.slice(1, 3), 16), g = parseInt(accent.slice(3, 5), 16), b = parseInt(accent.slice(5, 7), 16);
                 d.style.setProperty('--primary', accent);
                 d.style.setProperty('--primary-rgb', r + ',' + g + ',' + b);
                 d.style.setProperty('--primary-dim', 'rgba(' + r + ',' + g + ',' + b + ',.10)');
                 d.style.setProperty('--primary-soft', 'rgba(' + r + ',' + g + ',' + b + ',.14)');
-                d.style.setProperty('--primary-glow', 'rgba(' + r + ',' + g + ',' + b + ',.40)');
-                d.style.setProperty('--border-glow', 'rgba(' + r + ',' + g + ',' + b + ',.32)');
+                d.style.setProperty('--primary-glow', 'rgba(' + r + ',' + g + ',' + b + ',.42)');
+                d.style.setProperty('--border-glow', 'rgba(' + r + ',' + g + ',' + b + ',.38)');
+                var lum = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
+                d.style.setProperty('--on-primary', lum > 0.42 ? '#160903' : '#fff8ee');
             }
+            var n = new Date();
+            d.style.setProperty('--dial-rot', ((Math.floor(n.getTime() / 60000) % 60000) * 6) + 'deg');
         } catch (e) { d.setAttribute('data-fx', 'lite'); }
     })();
     </script>
 
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Outfit:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wdth,wght@12..96,75..100,300..800&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
 
     <!-- 1. baza legacy   2. css legacy de pagină   3. sistemul nou (are ultimul cuvânt)  4. extra pagină -->
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=3.0">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=4.0">
     {% block page_css %}{% endblock %}
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/chronos.css') }}?v=3.2">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/chronos.css') }}?v=4.0">
     <link rel="icon" type="image/png" href="{{ url_for('static', filename='favicon.png') }}">
     {% block head_extra %}{% endblock %}
     <!-- 5. stratul pentru telefon — ULTIMUL, ca să aibă ultimul cuvânt -->
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/mobile.css') }}?v=1.1">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/mobile.css') }}?v=4.0">
 </head>
 <body class="page-{{ active_page | default('') }} has-bottombar">
 
+<!-- ═══════════ ICONIȚE (sprite SVG, linie de 1.6, capete drepte) ═══════════ -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+    <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 11l9-7 9 7"/><path d="M5 9.5V20h5v-6h4v6h5V9.5"/></symbol>
+    <symbol id="i-journal" viewBox="0 0 24 24"><path d="M6 3h12v18H6z"/><path d="M6 3v18M9 3v18"/><path d="M12 8h3M12 11h3"/></symbol>
+    <symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="2.5"/><path d="M12 1.5v4M12 18.5v4M1.5 12h4M18.5 12h4"/></symbol>
+    <symbol id="i-health" viewBox="0 0 24 24"><path d="M2 12.5h4.5l2-5 4 10 3-7.5 1.8 2.5H22"/></symbol>
+    <symbol id="i-money" viewBox="0 0 24 24"><path d="M2.5 6.5h19v11h-19z"/><circle cx="12" cy="12" r="2.8"/><path d="M5.5 9.5h1.5M17 14.5h1.5"/></symbol>
+    <symbol id="i-lab" viewBox="0 0 24 24"><path d="M7 7h10v10H7z"/><path d="M10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4"/><path d="M10 10h1.5v1.5H10z"/></symbol>
+    <symbol id="i-auto" viewBox="0 0 24 24"><circle cx="12" cy="13.5" r="7.5"/><path d="M12 9.5v4l2.8 1.8"/><path d="M9 2.5h6M19.5 5.5l1.5 1.5"/></symbol>
+    <symbol id="i-terminal" viewBox="0 0 24 24"><path d="M3 4.5h18v15H3z"/><path d="M7 9.5l3 2.5-3 2.5M12.5 15h4.5"/></symbol>
+    <symbol id="i-settings" viewBox="0 0 24 24"><path d="M12 2.5l8.2 4.75v9.5L12 21.5l-8.2-4.75v-9.5z"/><circle cx="12" cy="12" r="3"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/></symbol>
+    <symbol id="i-chronos" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" stroke-dasharray="2 2.45"/><circle cx="12" cy="12" r="3"/><path d="M12 3.5V7"/></symbol>
+    <symbol id="i-more" viewBox="0 0 24 24"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4z"/><path d="M14 17h6M17 14v6"/></symbol>
+    <symbol id="i-collapse" viewBox="0 0 24 24"><path d="M14.5 6l-6 6 6 6"/><path d="M19 5v14"/></symbol>
+    <symbol id="i-send" viewBox="0 0 24 24"><path d="M4 12h15M13 6l6 6-6 6"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6.5 7l1 13h9l1-13"/></symbol>
+    <symbol id="i-vitals" viewBox="0 0 24 24"><path d="M5 20v-7M10 20V6M15 20v-9M20 20V9"/><path d="M3 20.5h18"/></symbol>
+    <symbol id="i-scale" viewBox="0 0 24 24"><path d="M4 20h16L18 7H6z"/><path d="M9 12.5a3 3 0 0 1 6 0M12 12.5l1.6-2"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="M3.5 4.5h17v15h-17z"/><path d="M7.5 12l3 3 6-6.5"/></symbol>
+    <symbol id="i-truck" viewBox="0 0 24 24"><path d="M2.5 6.5h11v9.5h-11zM13.5 10h4.3l2.7 3.3V16h-7"/><circle cx="7" cy="17.5" r="1.8"/><circle cx="17" cy="17.5" r="1.8"/></symbol>
+    <symbol id="i-wrench" viewBox="0 0 24 24"><path d="M14.6 3.5a4.6 4.6 0 0 0-4.3 6.2L3.5 16.5l4 4 6.8-6.8a4.6 4.6 0 0 0 6.2-4.3l-2.9 2.9-3.4-.6-.6-3.4z"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.5v15l12-7.5z"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h13M13 7l5 5-5 5"/></symbol>
+    <symbol id="i-fx" viewBox="0 0 24 24"><path d="M12 3v5M12 16v5M3 12h5M16 12h5M6 6l2.8 2.8M15.2 15.2L18 18M18 6l-2.8 2.8M8.8 15.2L6 18"/></symbol>
+</svg>
+
+{% macro dial() -%}
+<svg class="dial" viewBox="0 0 36 36" aria-hidden="true">
+    <path class="dial-ticks" d="M18 5.5V3M24.25 7.18l1.25-2.17M28.83 11.75l2.16-1.25M30.5 18H33M28.83 24.25l2.16 1.25M24.25 28.83l1.25 2.16M18 30.5V33M11.75 28.83l-1.25 2.16M7.18 24.25l-2.17 1.25M5.5 18H3M7.18 11.75L5.01 10.5M11.75 7.18L10.5 5.01"/>
+    <line class="dial-hand" x1="18" y1="18" x2="18" y2="8"/>
+    <circle class="dial-led" cx="18" cy="18" r="2.6"/>
+</svg>
+{%- endmacro %}
+
 {% set NAV = [
-    {'href': '/',            'key': 'home',        'icon': '🏠', 'label': 'Acasă',      'desc': 'Panoul principal'},
-    {'href': '/journal',     'key': 'journal',     'icon': '📘', 'label': 'Jurnal',     'desc': 'Intrări zilnice și scoruri'},
-    {'href': '/targets',     'key': 'targets',     'icon': '🎯', 'label': 'Taskuri',    'desc': 'Targeturi, remindere, mentenanță'},
-    {'href': '/health',      'key': 'health',      'icon': '🫀', 'label': 'Health',     'desc': 'Mese, suplimente, sală, corp'},
-    {'href': '/bani',        'key': 'bani',        'icon': '💰', 'label': 'Bani',       'desc': 'Conturi, investiții, datorii'},
-    {'href': '/electronics', 'key': 'electronics', 'icon': '⚡', 'label': 'Lab',        'desc': 'Componente și proiecte'},
-    {'href': '/automations', 'key': 'automations', 'icon': '🪄', 'label': 'Automatizări', 'desc': 'Lumini, muzică, alarme programate'}
+    {'href': '/',            'key': 'home',        'icon': 'home',     'label': 'Acasă',        'desc': 'Panoul principal'},
+    {'href': '/journal',     'key': 'journal',     'icon': 'journal',  'label': 'Jurnal',       'desc': 'Intrări zilnice și scoruri'},
+    {'href': '/targets',     'key': 'targets',     'icon': 'target',   'label': 'Taskuri',      'desc': 'Targeturi, remindere, mentenanță'},
+    {'href': '/health',      'key': 'health',      'icon': 'health',   'label': 'Health',       'desc': 'Mese, suplimente, sală, corp'},
+    {'href': '/bani',        'key': 'bani',        'icon': 'money',    'label': 'Bani',         'desc': 'Conturi, investiții, datorii'},
+    {'href': '/electronics', 'key': 'electronics', 'icon': 'lab',      'label': 'Lab',          'desc': 'Componente și proiecte'},
+    {'href': '/automations', 'key': 'automations', 'icon': 'auto',     'label': 'Automatizări', 'desc': 'Lumini, muzică, alarme programate'}
 ] %}
 {% set NAV_SYS = [
-    {'href': '/terminal',    'key': 'terminal',    'icon': '⌨️', 'label': 'Terminal',   'desc': 'Comenzi brute către dispatcher'},
-    {'href': '/settings',    'key': 'settings',    'icon': '⚙️', 'label': 'Setări',     'desc': 'Fișiere și configurare'}
+    {'href': '/terminal',    'key': 'terminal',    'icon': 'terminal', 'label': 'Terminal',     'desc': 'Comenzi brute către dispatcher'},
+    {'href': '/settings',    'key': 'settings',    'icon': 'settings', 'label': 'Setări',       'desc': 'Fișiere și configurare'}
 ] %}
+{% set ALL_NAV = NAV + NAV_SYS %}
 {% set BOTTOM = ['home', 'journal', 'health', 'bani'] %}
+{# Numărul foii de desen pentru pagina curentă (01–09) #}
+{% set sheet = namespace(n=0) %}
+{% for it in ALL_NAV %}{% if it.key == active_page %}{% set sheet.n = loop.index %}{% endif %}{% endfor %}
+{% set SHEET = '%02d' | format(sheet.n) %}
+{% set SHEETS = '%02d' | format(ALL_NAV | length) %}
 
 <div class="app">
 
     <!-- ═══════════ RAIL (desktop) ═══════════ -->
     <aside class="rail" id="rail">
-        <a href="/" class="rail-brand">
-            <span class="rail-brand-mark" id="railOrb">◈</span>
+        <a href="/" class="rail-brand" aria-label="Chronos — Acasă">
+            <span class="rail-brand-mark" id="railOrb">{{ dial() }}</span>
             <span class="rail-brand-txt">
                 <span class="rail-brand-name">Chronos</span>
                 <span class="rail-brand-sub" id="railMood">sistem activ</span>
             </span>
         </a>
 
-        <nav class="rail-scroll">
-            <div class="rail-group-label">Navigare</div>
+        <nav class="rail-scroll" aria-label="Secțiuni">
+            <div class="rail-group-label">Foi</div>
             {% for it in NAV %}
             <a href="{{ it.href }}" data-label="{{ it.label }}"
-               class="rail-link {% if active_page == it.key %}active{% endif %}">
-                <span class="ri">{{ it.icon }}</span><span>{{ it.label }}</span>
+               class="rail-link {% if active_page == it.key %}active{% endif %}"
+               {% if active_page == it.key %}aria-current="page"{% endif %}>
+                <span class="rn">{{ '%02d' | format(loop.index) }}</span>
+                <span class="ri"><svg class="ico"><use href="#i-{{ it.icon }}"/></svg></span><span>{{ it.label }}</span>
                 {% if it.key == 'targets' %}<span class="rail-badge hidden" id="navBadgeTargets">0</span>{% endif %}
                 {% if it.key == 'bani' %}<span class="rail-badge hidden" id="navBadgeBani">0</span>{% endif %}
             </a>
@@ -100,22 +149,31 @@
 
             <div class="rail-group-label">Sistem</div>
             <button class="rail-link" data-label="Caută / Comenzi" id="railCmdk" type="button" style="width:100%;background:none;text-align:left">
-                <span class="ri">🔎</span><span>Caută</span><span class="rail-kbd">Ctrl K</span>
+                <span class="rn">··</span>
+                <span class="ri"><svg class="ico"><use href="#i-search"/></svg></span><span>Caută</span><span class="rail-kbd">Ctrl K</span>
             </button>
             <button class="rail-link" data-label="Vorbește cu Chronos" id="railChronos" type="button" style="width:100%;background:none;text-align:left">
-                <span class="ri">🧠</span><span>Chronos</span><span class="rail-kbd">Ctrl J</span>
+                <span class="rn">··</span>
+                <span class="ri"><svg class="ico"><use href="#i-chronos"/></svg></span><span>Chronos</span><span class="rail-kbd">Ctrl J</span>
             </button>
             {% for it in NAV_SYS %}
             <a href="{{ it.href }}" data-label="{{ it.label }}"
-               class="rail-link {% if active_page == it.key %}active{% endif %}">
-                <span class="ri">{{ it.icon }}</span><span>{{ it.label }}</span>
+               class="rail-link {% if active_page == it.key %}active{% endif %}"
+               {% if active_page == it.key %}aria-current="page"{% endif %}>
+                <span class="rn">{{ '%02d' | format(NAV | length + loop.index) }}</span>
+                <span class="ri"><svg class="ico"><use href="#i-{{ it.icon }}"/></svg></span><span>{{ it.label }}</span>
             </a>
             {% endfor %}
         </nav>
 
         <div class="rail-foot">
+            <div class="rail-readout" aria-hidden="true">
+                <span>Z <b id="rrDay">—</b></span>
+                <span>S <b id="rrWeek">—</b></span>
+                <span><b id="rrClock">--:--</b></span>
+            </div>
             <button class="rail-collapse" id="railToggle" type="button" data-label="Restrânge">
-                <span class="ri">⟨</span><span>Restrânge</span>
+                <span class="ri"><svg class="ico"><use href="#i-collapse"/></svg></span><span>Restrânge</span>
             </button>
         </div>
     </aside>
@@ -125,29 +183,39 @@
 
         <!-- Topbar (mobil) -->
         <header class="topbar">
-            <a href="/" class="topbar-brand">
-                <span class="rail-brand-mark" style="flex-basis:30px;width:30px;height:30px;font-size:13px">◈</span>
+            <a href="/" class="topbar-brand" aria-label="Chronos — Acasă">
+                <span class="rail-brand-mark">{{ dial() }}</span>
             </a>
+            {% if sheet.n %}<span class="topbar-sheet">{{ SHEET }}</span>{% endif %}
             <div class="topbar-title">{% block topbar_title %}{{ page_title | default('Chronos OS') }}{% endblock %}</div>
             <div class="topbar-actions">
-                <button class="icon-btn" id="topCmdk" aria-label="Caută">🔎</button>
+                <button class="icon-btn" id="topCmdk" aria-label="Caută"><svg class="ico"><use href="#i-search"/></svg></button>
             </div>
         </header>
 
-        <!-- Antet pagină -->
+        <!-- Antet pagină = indicatorul foii de desen -->
         {% block page_header %}
         {% if page_title %}
         <div class="page-head">
             <div class="page-head-inner">
                 <div>
-                    <div class="page-eyebrow"><span class="dot"></span>{{ page_eyebrow | default('Chronos OS') }}</div>
-                    <h1 class="page-title">
+                    <div class="page-eyebrow">
+                        <span class="ph-sheet">Foaia {{ SHEET }}/{{ SHEETS }}</span>
+                        <span class="ph-rule"></span>
+                        <span>{{ page_eyebrow | default('Chronos OS') }}</span>
+                    </div>
+                    <h1 class="page-title" data-scramble>
                         {% if page_icon %}<span class="pt-icon">{{ page_icon }}</span>{% endif %}
-                        {{ page_title }}
+                        <span class="pt-text">{{ page_title }}</span>
                     </h1>
                     {% if page_sub %}<div class="page-sub">{{ page_sub }}</div>{% endif %}
                 </div>
                 <div class="page-head-actions">{% block page_actions %}{% endblock %}</div>
+            </div>
+            <div class="page-titleblock" aria-hidden="true">
+                <span>Dwg</span><span>chronos/{{ active_page | default('—') }}</span>
+                <span>Rev</span><span id="tbRev">—</span>
+                <span>Scara</span><span>1:1</span>
             </div>
         </div>
         {% endif %}
@@ -160,15 +228,16 @@
 </div>
 
 <!-- ═══════════ BOTTOM BAR (mobil) ═══════════ -->
-<nav class="bottombar">
+<nav class="bottombar" aria-label="Navigare rapidă">
     <div class="bottombar-inner">
         {% for it in NAV %}{% if it.key in BOTTOM %}
-        <a href="{{ it.href }}" class="bb-link {% if active_page == it.key %}active{% endif %}">
-            <span class="bi">{{ it.icon }}</span><span>{{ it.label }}</span>
+        <a href="{{ it.href }}" class="bb-link {% if active_page == it.key %}active{% endif %}"
+           {% if active_page == it.key %}aria-current="page"{% endif %}>
+            <span class="bi"><svg class="ico"><use href="#i-{{ it.icon }}"/></svg></span><span>{{ it.label }}</span>
         </a>
         {% endif %}{% endfor %}
         <button class="bb-link" id="sheetOpen" type="button">
-            <span class="bi">⋯</span><span>Mai mult</span>
+            <span class="bi"><svg class="ico"><use href="#i-more"/></svg></span><span>Mai mult</span>
             <span class="bb-dot hidden" id="bbDot"></span>
         </button>
     </div>
@@ -178,18 +247,19 @@
 <div class="sheet-scrim" id="sheetScrim"></div>
 <div class="sheet" id="sheet">
     <div class="sheet-grip"></div>
-    <div class="sheet-title">Toate secțiunile</div>
+    <div class="sheet-title">Toate foile</div>
     <div class="sheet-grid">
-        {% for it in NAV + NAV_SYS %}
+        {% for it in ALL_NAV %}
         <a href="{{ it.href }}" class="sheet-item {% if active_page == it.key %}active{% endif %}">
-            <span class="si">{{ it.icon }}</span><span>{{ it.label }}</span>
+            <span class="sn">{{ '%02d' | format(loop.index) }}</span>
+            <span class="si"><svg class="ico"><use href="#i-{{ it.icon }}"/></svg></span><span>{{ it.label }}</span>
         </a>
         {% endfor %}
         <button class="sheet-item" id="sheetCmdk" type="button">
-            <span class="si">🔎</span><span>Caută</span>
+            <span class="si"><svg class="ico"><use href="#i-search"/></svg></span><span>Caută</span>
         </button>
         <button class="sheet-item" id="sheetFx" type="button">
-            <span class="si">✨</span><span>Efecte</span>
+            <span class="si"><svg class="ico"><use href="#i-fx"/></svg></span><span>Efecte</span>
         </button>
     </div>
 </div>
@@ -198,7 +268,7 @@
 <div class="cmdk-scrim" id="cmdkScrim"></div>
 <div class="cmdk" id="cmdk" role="dialog" aria-label="Comenzi">
     <div class="cmdk-input-row">
-        <span class="ci">🔎</span>
+        <span class="ci"><svg class="ico"><use href="#i-search"/></svg></span>
         <input class="cmdk-input" id="cmdkInput" placeholder="Mergi undeva, fă ceva, sau întreabă-l pe Chronos…" autocomplete="off" spellcheck="false">
         <span class="cmdk-esc">ESC</span>
     </div>
@@ -224,9 +294,9 @@
             <div class="cp-mood"><span class="md"></span><span id="cpMoodText">se sincronizează…</span></div>
         </div>
         <div class="cp-head-actions">
-            <button class="cp-icon" id="cpVitalsToggle" title="Stare internă">📊</button>
-            <button class="cp-icon" id="cpClear" title="Golește conversația">🗑</button>
-            <button class="cp-icon" id="cpClose" title="Închide">✕</button>
+            <button class="cp-icon" id="cpVitalsToggle" title="Stare internă" aria-label="Stare internă"><svg class="ico"><use href="#i-vitals"/></svg></button>
+            <button class="cp-icon" id="cpClear" title="Golește conversația" aria-label="Golește conversația"><svg class="ico"><use href="#i-trash"/></svg></button>
+            <button class="cp-icon" id="cpClose" title="Închide" aria-label="Închide"><svg class="ico"><use href="#i-close"/></svg></button>
         </div>
     </div>
 
@@ -240,28 +310,28 @@
     <div class="cp-log" id="cpLog"></div>
 
     <div class="cp-chips" id="cpChips">
-        <button class="cp-chip" data-cmd="pune muzică de concentrare">🎵 Muzică focus</button>
-        <button class="cp-chip" data-cmd="stinge luminile">💡 Stinge lumina</button>
-        <button class="cp-chip" data-cmd="rezumă ziua mea de azi">🌅 Rezumatul zilei</button>
-        <button class="cp-chip" data-cmd="ce am de făcut azi?">✅ Ce am de făcut</button>
+        <button class="cp-chip" data-cmd="pune muzică de concentrare">Muzică focus</button>
+        <button class="cp-chip" data-cmd="stinge luminile">Stinge lumina</button>
+        <button class="cp-chip" data-cmd="rezumă ziua mea de azi">Rezumatul zilei</button>
+        <button class="cp-chip" data-cmd="ce am de făcut azi?">Ce am de făcut</button>
     </div>
 
     <div class="cp-input-row">
         <textarea class="cp-input" id="cpInput" rows="1" placeholder="Scrie-i ceva lui Chronos…"></textarea>
-        <button class="cp-send" id="cpSend" aria-label="Trimite">➤</button>
+        <button class="cp-send" id="cpSend" aria-label="Trimite"><svg class="ico"><use href="#i-send"/></svg></button>
     </div>
 </div>
 
 <!-- ═══════════ ELEMENTE PARTAJATE ═══════════ -->
-<div id="flashMsg" class="flash-msg"></div>
+<div id="flashMsg" class="flash-msg" role="status" aria-live="polite"></div>
 <div id="lightbox" class="lightbox">
-    <button class="lightbox-close" onclick="closeLightbox()">✕</button>
+    <button class="lightbox-close" onclick="closeLightbox()" aria-label="Închide">✕</button>
     <img id="lightboxImg" src="" alt="">
     <div id="lightboxCaption"></div>
 </div>
 
 <script src="{{ url_for('static', filename='js/shared.js') }}?v=3.0"></script>
-<script src="{{ url_for('static', filename='js/chronos-ui.js') }}?v=3.0"></script>
+<script src="{{ url_for('static', filename='js/chronos-ui.js') }}?v=4.0"></script>
 <script src="{{ url_for('static', filename='js/animations.js') }}?v=3.0"></script>
 <script src="{{ url_for('static', filename='js/mobile.js') }}?v=1.1"></script>
 {% block scripts %}{% endblock %}

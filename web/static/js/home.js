@@ -32,6 +32,16 @@ function tickClock() {
     const s = $id('heroSecs');
     if (t) t.textContent = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
     if (s) s.textContent = String(now.getSeconds()).padStart(2, '0');
+
+    // Cât din zi a trecut — se schimbă o dată pe minut, nu atingem DOM-ul degeaba
+    const m = now.getHours() * 60 + now.getMinutes();
+    if (m !== tickClock._m) {
+        tickClock._m = m;
+        const pct = Math.round(m / 1440 * 100);
+        const bar = $id('heroDayBar'), cap = $id('heroDayCap');
+        if (bar) bar.style.width = pct + '%';
+        if (cap) cap.textContent = `ziua: ${pct}% consumată`;
+    }
 }
 
 function startClock() {
@@ -47,7 +57,11 @@ function setGreeting() {
         : h >= 18 && h < 23 ? 'Bună seara'
         : 'Noapte bună';
     const el = $id('homeGreeting');
-    if (el) el.textContent = g + ', Sergiu';
+    if (el) {
+        // Salutul se „adună" din haos o singură dată, la încărcare
+        if (window.Chronos && Chronos.scramble) Chronos.scramble(el, g + ', Sergiu');
+        else el.textContent = g + ', Sergiu';
+    }
 
     const now = new Date();
     const d = $id('homeDate');
@@ -167,6 +181,9 @@ async function loadDailyTasks() {
 
         const card = $id('pTasks'), val = $id('pTasksVal'), bar = $id('pTasksBar');
         card.classList.remove('loading');
+        // Nucleul 3D (core3d.js) își ia forma din asta: zgomot → cristal
+        window.__dayProgress = { done, total };
+        document.dispatchEvent(new CustomEvent('chronos:day-progress', { detail: { done, total } }));
         if (!total) { val.textContent = '—'; return; }
         val.textContent = `${done}/${total}`;
         bar.style.width = Math.round(done / total * 100) + '%';
@@ -266,7 +283,7 @@ async function loadElectronicsStat() {
    ══════════════════════════════════════════════════════════════ */
 
 const SCENE_PALETTES = [
-    { color: 'rgba(139,92,246,.15)', border: 'rgba(139,92,246,.35)' },
+    { color: 'rgba(255,90,31,.14)',  border: 'rgba(255,90,31,.38)'  },
     { color: 'rgba(236,72,153,.14)', border: 'rgba(236,72,153,.35)' },
     { color: 'rgba(14,165,233,.14)', border: 'rgba(14,165,233,.35)' },
     { color: 'rgba(34,197,94,.12)',  border: 'rgba(34,197,94,.30)'  },
