@@ -269,14 +269,14 @@ Dezactivare definitivă: `rm ~/.config/autostart/chronos-screen.desktop`.
 
 ---
 
-## 9. Consola fizică (Pico, butoane, ecranele mici)
+## 9. Consola fizică (ESP32-S3, butoane, ecranele mici)
 
 Carcasa cu TFT, ecran rotund, encoder, taste, slider și LED-uri e condusă de un
-Pico legat pe USB la Pi. Schema, pinii, ce trebuie cumpărat și cum se încarcă
+ESP32-S3 legat pe USB la Pi. Schema, pinii, ce trebuie cumpărat și cum se încarcă
 firmware-ul sunt în **[console/README.md](console/README.md)**.
 
 Pe Pi îți trebuie doar `pip install pyserial` și `sudo usermod -aG dialout sergiu`
-(acces la portul serial). Fără Pico conectat, Chronos merge exact ca înainte.
+(acces la portul serial). Fără placă conectată, Chronos merge exact ca înainte.
 
 ---
 

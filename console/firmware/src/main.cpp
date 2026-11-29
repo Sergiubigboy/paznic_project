@@ -1,7 +1,9 @@
-// main.cpp — consola Chronos pe Pico (RP2040): stratul de hardware.
+// main.cpp — consola Chronos: stratul de hardware.
+// Merge pe ESP32-S3 (implicit) și pe Raspberry Pi Pico (RP2040); diferențele
+// sunt doar în constructorii de SPI, nucleul pentru ecranul rotund și pins.h.
 //
-// core 0: USB cu Pi-ul, taste/encoder/slider, meniul pe TFT, LED-uri, butonul de pornire
-// core 1: ecranul rotund (vocea) — imagine întreagă în RAM, ~30 fps
+// bucla principală: USB cu Pi-ul, taste/encoder/slider, meniul pe TFT, LED-uri, pornirea
+// al doilea nucleu: ecranul rotund (vocea) — imagine întreagă în RAM, ~30 fps
 //
 // Toată logica (meniu, pornire, culori) e în lib/logic și e testată pe PC;
 // aici doar se citesc pini și se desenează.
@@ -41,8 +43,13 @@ static uint16_t rgb565(uint8_t r, uint8_t g, uint8_t b) {
 // CORE 0
 // ═══════════════════════════════════════════════════════════════
 
+#if defined(ARDUINO_ARCH_RP2040)
 static Arduino_DataBus* tftBus = new Arduino_RPiPicoSPI(PIN_TFT_DC, PIN_TFT_CS, PIN_TFT_SCK, PIN_TFT_MOSI,
                                                         PIN_TFT_MISO, spi1);
+#else
+static Arduino_DataBus* tftBus = new Arduino_ESP32SPI(PIN_TFT_DC, PIN_TFT_CS, PIN_TFT_SCK, PIN_TFT_MOSI,
+                                                      GFX_NOT_DEFINED, HSPI);
+#endif
 static Arduino_GFX* tft = new Arduino_ILI9341(tftBus, PIN_TFT_RST, 0 /* portret */, false);
 static Adafruit_NeoPixel strip(LED_COUNT, PIN_LED_DATA, NEO_GRBW + NEO_KHZ800);
 
@@ -63,16 +70,27 @@ static volatile uint8_t encState = 0;
 static volatile int32_t encAcc = 0;
 static const int8_t QDEC[16] = {0, -1, 1, 0, 1, 0, 0, -1, -1, 0, 0, 1, 0, 1, -1, 0};
 
-static void encIsr() {
+#if defined(ESP32)
+#define ENC_ISR_ATTR IRAM_ATTR
+static portMUX_TYPE encMux = portMUX_INITIALIZER_UNLOCKED;
+#define ENC_LOCK() portENTER_CRITICAL(&encMux)
+#define ENC_UNLOCK() portEXIT_CRITICAL(&encMux)
+#else
+#define ENC_ISR_ATTR
+#define ENC_LOCK() noInterrupts()
+#define ENC_UNLOCK() interrupts()
+#endif
+
+static void ENC_ISR_ATTR encIsr() {
     encState = ((encState << 2) | (digitalRead(PIN_ENC_A) << 1) | digitalRead(PIN_ENC_B)) & 0x0F;
     encAcc += QDEC[encState];
 }
 
 static int takeDetents() {
-    noInterrupts();
+    ENC_LOCK();
     int d = encAcc / ENC_STEPS_PER_DETENT;
     encAcc -= d * ENC_STEPS_PER_DETENT;
-    interrupts();
+    ENC_UNLOCK();
     return ENC_REVERSE ? -d : d;
 }
 
@@ -249,13 +267,20 @@ static void showLeds(Mood m, uint32_t now) {
     analogWrite(PIN_RING, ring);
 }
 
+static void roundSetup();
+static void roundLoop();
+
 void setup() {
     Serial.begin(115200);
+#if defined(ESP32)
+    // Cu Pi-ul oprit nu citește nimeni din USB: scrierea nu are voie să blocheze bucla.
+    Serial.setTxTimeoutMs(0);
+#endif
 
     pinMode(PIN_J2, OUTPUT);
     digitalWrite(PIN_J2, LOW);
     pinMode(PIN_POWER_SW, INPUT_PULLUP);
-    pinMode(PIN_VBUS, INPUT);
+    pinMode(PIN_PI_ALIVE, INPUT);
     for (uint8_t p : {PIN_ENC_A, PIN_ENC_B, PIN_ENC_SW, PIN_K1, PIN_K2, PIN_K3}) pinMode(p, INPUT_PULLUP);
     attachInterrupt(digitalPinToInterrupt(PIN_ENC_A), encIsr, CHANGE);
     attachInterrupt(digitalPinToInterrupt(PIN_ENC_B), encIsr, CHANGE);
@@ -264,7 +289,7 @@ void setup() {
 
     pinMode(PIN_TFT_BL, OUTPUT);
     digitalWrite(PIN_TFT_BL, LOW);
-    tft->begin(40000000);
+    tft->begin(SPI_HZ_TFT);
     tft->fillScreen(C_BLACK);
     tft->setTextSize(2);
     tft->setTextWrap(false);
@@ -272,6 +297,17 @@ void setup() {
     strip.begin();
     strip.show();
     menu.begin();
+
+#if defined(ESP32)
+    // Bucla Arduino rulează pe nucleul 1; ecranul rotund primește nucleul 0.
+    xTaskCreatePinnedToCore([](void*) {
+        roundSetup();
+        for (;;) {
+            roundLoop();
+            vTaskDelay(1);   // lasă și task-urile sistemului să ruleze (watchdog)
+        }
+    }, "round", 8192, nullptr, 1, nullptr, 0);
+#endif
 }
 
 void loop() {
@@ -338,7 +374,7 @@ void loop() {
     send(out);
 
     // ── pornire / oprire ──
-    const bool piPowered = digitalRead(PIN_VBUS) == HIGH || alive;
+    const bool piPowered = digitalRead(PIN_PI_ALIVE) == HIGH || alive;
     switch (power.update({switchOn, piPowered, alive, now})) {
         case PowerAct::PulseJ2: pulseJ2(now, false); break;
         case PowerAct::DoublePulseJ2: pulseJ2(now, true); break;
@@ -381,11 +417,16 @@ void loop() {
 }
 
 // ═══════════════════════════════════════════════════════════════
-// CORE 1 — ecranul rotund
+// AL DOILEA NUCLEU — ecranul rotund
 // ═══════════════════════════════════════════════════════════════
 
+#if defined(ARDUINO_ARCH_RP2040)
 static Arduino_DataBus* rndBus = new Arduino_RPiPicoSPI(PIN_RND_DC, PIN_RND_CS, PIN_RND_SCK, PIN_RND_MOSI,
                                                         PIN_RND_MISO, spi0);
+#else
+static Arduino_DataBus* rndBus = new Arduino_ESP32SPI(PIN_RND_DC, PIN_RND_CS, PIN_RND_SCK, PIN_RND_MOSI,
+                                                      GFX_NOT_DEFINED, FSPI);
+#endif
 static Arduino_GFX* rndPanel = new Arduino_GC9A01(rndBus, PIN_RND_RST, 0, true /* IPS */);
 static Arduino_Canvas* rnd = new Arduino_Canvas(240, 240, rndPanel);
 
@@ -412,7 +453,7 @@ static void drawWave(uint16_t color, float inner, float scale) {
     }
 }
 
-void setup1() {
+static void roundSetup() {
     for (int i = 0; i < BARS; i++) {
         float ang = -1.5707963f + 6.2831853f * i / BARS;
         cosT[i] = cosf(ang);
@@ -420,12 +461,12 @@ void setup1() {
     }
     pinMode(PIN_RND_BL, OUTPUT);
     analogWrite(PIN_RND_BL, 0);
-    rnd->begin(62500000);
+    rnd->begin(SPI_HZ_ROUND);
     rnd->fillScreen(C_BLACK);
     rnd->flush();
 }
 
-void loop1() {
+static void roundLoop() {
     static Mood lastMood = Mood::PiOff;
     static uint32_t lastFrame = 0;
     const uint32_t now = millis();
@@ -492,3 +533,9 @@ void loop1() {
     }
     rnd->flush();
 }
+
+#if defined(ARDUINO_ARCH_RP2040)
+// Pe Pico, core-ul Arduino pornește singur setup1()/loop1() pe core 1.
+void setup1() { roundSetup(); }
+void loop1() { roundLoop(); }
+#endif

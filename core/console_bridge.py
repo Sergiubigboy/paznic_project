@@ -1,7 +1,7 @@
 """
-core/console_bridge.py — consola fizică (Pico pe USB) ↔ Chronos
+core/console_bridge.py — consola fizică (ESP32-S3 sau Pico pe USB) ↔ Chronos
 =================================================================
-Pico-ul din carcasă face tot ce e fizic: cele două ecrane mici, meniul,
+Placa din carcasă (ESP32-S3 sau Pico) face tot ce e fizic: cele două ecrane mici, meniul,
 tastele, encoderul, sliderul, LED-urile, butonul de pornire. Pi-ul îi dă
 doar date și execută acțiuni — prin ACELEAȘI funcții pe care le folosesc
 site-ul și vocea, ca logica să nu existe de două ori.
@@ -19,7 +19,7 @@ Protocol: câte un obiect JSON pe linie, pe USB serial (vezi console/README.md).
                 {"t":"focus","v":"rem","sel":2}   (v="home" → nimic selectat)
 
 Textul spre Pico pleacă fără diacritice: fontul de pe TFT e ASCII.
-Fără pyserial sau fără Pico conectat, bridge-ul doar așteaptă — Chronos
+Fără pyserial sau fără placă conectată, bridge-ul doar așteaptă — Chronos
 merge exact ca înainte.
 """
 
@@ -38,7 +38,8 @@ from core import presence
 
 logger = logging.getLogger(__name__)
 
-PICO_VID = 0x2E8A                    # Raspberry Pi (Pico / RP2040)
+# Plăcile pe care le recunoaștem după producătorul USB.
+CONSOLE_VIDS = {0x303A: "ESP32-S3", 0x2E8A: "Pico"}   # Espressif, Raspberry Pi
 HEARTBEAT_S = 1.0
 LEVEL_HZ = 20
 ID_MAX = 47                          # Item::id pe Pico are 48 de octeți
@@ -324,7 +325,7 @@ class ConsoleBridge:
             return forced
         from serial.tools import list_ports
         for p in list_ports.comports():
-            if p.vid == PICO_VID:
+            if p.vid in CONSOLE_VIDS:
                 return p.device
         return None
 
@@ -353,7 +354,7 @@ class ConsoleBridge:
             port = self._find_port()
             if not port:
                 if not announced:
-                    logger.info("ℹ️  [Consolă] Niciun Pico conectat — aștept.")
+                    logger.info("ℹ️  [Consolă] Nicio placă de consolă conectată — aștept.")
                     announced = True
                 await asyncio.sleep(5)
                 continue
@@ -408,7 +409,7 @@ class ConsoleBridge:
             while True:
                 line = await inbox.get()
                 if line is None:
-                    raise ConnectionError("Pico deconectat")
+                    raise ConnectionError("placa consolei s-a deconectat")
                 try:
                     msg = json.loads(line.decode("utf-8", "replace"))
                 except ValueError:
