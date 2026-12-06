@@ -47,7 +47,7 @@
                  calc(12px + env(safe-area-inset-left));
     }
     .container, .container-wide { padding: 0 !important; }
-    .card, .sidebar-card, .surface-card { padding: 14px; border-radius: 14px; }
+    .card, .sidebar-card, .surface-card { padding: 16px; }
     .sec-label { margin: 20px 0 10px; font-size: 10.5px; }
     .layout-split { gap: 14px; }
 
@@ -140,26 +140,13 @@
     /* ═══════════════ PAGINI ═══════════════ */
 
     /* Acasă */
-    /* v4: titlul condensat și ceasul sunt identitatea — rămân, doar mai compacte.
-       Căutarea e deja în bara de sus, deci butonul din hero dispare. */
-    .hero { padding: 18px 16px 16px 20px !important; gap: 4px !important; }
-    .hero-greet { font-size: clamp(34px, 10vw, 44px) !important; }
-    .hero-line { font-size: 14px !important; margin: 12px 0 16px !important; }
-    .hero-cta { gap: 8px !important; }
+    /* v5: hero-ul își face singur layout-ul pe telefon (home.css); aici doar
+       ce e specific ecranului mic. Căutarea e deja în bara de sus. */
     .hero-cta #heroSearch { display: none; }
-    .hero-core { width: min(100%, 260px) !important; }
-    .clock-time { font-size: 54px !important; }
-    .pulse-grid { grid-template-columns: repeat(3, 1fr) !important; gap: 8px !important; }
-    .pulse { padding: 11px 10px 12px !important; min-height: 0 !important; }
-    .pulse-val { font-size: 21px !important; }
-    .pulse-ico { display: none !important; }
-    .pulse-lbl, .pulse .pulse-label { font-size: 9px !important; letter-spacing: .4px !important; }
-    .menu-grid { grid-template-columns: 1fr 1fr !important; gap: 8px !important; }
-    .menu-card { padding: 12px !important; gap: 10px !important; min-height: 0 !important; }
-    .menu-card .mc-desc, .menu-card .mc-go { display: none !important; }
-    .menu-card .mc-ico { width: 36px !important; height: 36px !important; font-size: 18px !important; }
-    .menu-card .mc-title { font-size: 13.5px !important; }
-    .menu-card .mc-stat { font-size: 11px !important; }
+    .pulse-grid { grid-template-columns: repeat(2, 1fr) !important; gap: 8px !important; }
+    .menu-grid { grid-template-columns: 1fr !important; gap: 8px !important; }
+    .menu-card { padding: 14px 16px !important; }
+    .menu-card .mc-desc { display: none !important; }
     .scenes { grid-template-columns: 1fr 1fr !important; gap: 8px !important; }
 
     /* Jurnal */

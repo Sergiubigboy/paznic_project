@@ -90,6 +90,7 @@ async function loadAll() {
         populateChartAccFilter();
         reloadChart();
         registerPaletteActions();
+        if (window.shipRefresh) window.shipRefresh();   // nava se redesenează cu cifrele noi
     } catch (e) {
         console.error('finance load', e);
         flash('Nu pot încărca datele financiare', 'error');
@@ -929,7 +930,7 @@ async function deleteDebt(id) {
 }
 
 /* ═══════════════ TABURI ═══════════════ */
-const TABS = ['conturi', 'investitii', 'pedrum', 'datorii', 'proiecte'];
+const TABS = ['nava', 'conturi', 'investitii', 'pedrum', 'datorii', 'proiecte'];
 const capId = s => s.charAt(0).toUpperCase() + s.slice(1);
 
 function switchTab(name) {
@@ -939,6 +940,7 @@ function switchTab(name) {
         $('tab' + capId(t))?.classList.toggle('active', t === name);
     });
     try { history.replaceState(null, '', '#' + name); } catch (e) {}
+    if (name === 'conturi' && typeof reloadChart === 'function') setTimeout(() => { reloadChart(); renderDonutChart(); }, 60);
     window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 

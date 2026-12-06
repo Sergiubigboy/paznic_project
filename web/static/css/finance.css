@@ -19,8 +19,8 @@
 }
 .net-main { min-width: 210px; }
 .net-lbl {
-    font-size: 10px; font-weight: 800; letter-spacing: 1.8px;
-    text-transform: uppercase; color: var(--text-faint);
+    font-size: 10px; font-weight: 800; letter-spacing: 0;
+    text-transform: none; color: var(--text-faint);
 }
 .net-val {
     font-size: clamp(28px, 4.4vw, 42px);
@@ -54,7 +54,7 @@
     font-variant-numeric: tabular-nums; letter-spacing: -.4px;
 }
 .net-part.warn .np-val { color: var(--orange); }
-.np-lbl { font-size: 10px; font-weight: 700; letter-spacing: .7px; text-transform: uppercase; color: var(--text-faint); }
+.np-lbl { font-size: 10px; font-weight: 700; letter-spacing: 0; text-transform: none; color: var(--text-faint); }
 
 /* ─────────── PANOURI ─────────── */
 .tab-panel { display: none; animation: panelIn .3s var(--ease); }
@@ -84,8 +84,8 @@
 .stat-card:hover { transform: translateY(-2px); border-color: var(--border-light); }
 .sc-ico { font-size: 17px; margin-bottom: 6px; opacity: .85; }
 .sc-lbl {
-    font-size: 10px; font-weight: 800; letter-spacing: 1.3px;
-    text-transform: uppercase; color: var(--text-faint);
+    font-size: 10px; font-weight: 800; letter-spacing: 0;
+    text-transform: none; color: var(--text-faint);
 }
 .sc-val {
     font-size: 24px; font-weight: 800; color: #fff;
@@ -118,7 +118,7 @@
     margin-bottom: 18px;
 }
 .at-item { flex: 1 1 130px; display: flex; flex-direction: column; gap: 2px; }
-.at-lbl { font-size: 9.5px; font-weight: 800; letter-spacing: 1.2px; text-transform: uppercase; color: var(--text-faint); }
+.at-lbl { font-size: 9.5px; font-weight: 800; letter-spacing: 0; text-transform: none; color: var(--text-faint); }
 .at-val { font-size: 17px; font-weight: 800; color: #fff; font-variant-numeric: tabular-nums; letter-spacing: -.4px; }
 .at-val.teal { color: var(--teal); }
 .at-val.yellow { color: var(--yellow); }
@@ -442,7 +442,7 @@
     margin-bottom: 20px;
 }
 .debt-net button { margin-left: auto; }
-.dn-lbl { font-size: 10px; font-weight: 800; letter-spacing: 1.6px; text-transform: uppercase; color: var(--text-faint); }
+.dn-lbl { font-size: 10px; font-weight: 800; letter-spacing: 0; text-transform: none; color: var(--text-faint); }
 .dn-val { font-size: 30px; font-weight: 800; letter-spacing: -1.2px; color: #fff; font-variant-numeric: tabular-nums; }
 .dn-val.positive { color: var(--green); }
 .dn-val.negative { color: var(--red); }

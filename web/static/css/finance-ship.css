@@ -1,0 +1,111 @@
+/* ══════════════════════════════════════════════════════════════
+   CHRONOS OS — Bani / Nava 3D
+   Scena ocupă toată lățimea; panoul echipajului stă deasupra ei
+   (desktop) sau dedesubt (telefon). Fundalul spațiului e CSS, iar
+   canvas-ul WebGL e transparent peste el.
+   ══════════════════════════════════════════════════════════════ */
+
+.ship-stage { position: relative; }
+
+.ship-host {
+    position: relative;
+    height: min(680px, calc(100vh - 170px));
+    min-height: 460px;
+    border-radius: var(--radius-lg);
+    overflow: hidden;
+    background:
+        radial-gradient(70% 60% at 70% 20%, color-mix(in srgb, var(--mood) 14%, transparent), transparent 70%),
+        radial-gradient(60% 50% at 15% 85%, rgba(90, 60, 140, .18), transparent 70%),
+        linear-gradient(180deg, #07070f, #04040a);
+    border: 1px solid var(--border);
+}
+.ship-host canvas { position: absolute; inset: 0; width: 100% !important; height: 100% !important; display: block; }
+.ship-host.no-3d::before {
+    content: 'Nava 3D are nevoie de WebGL și de internet (three.js vine de pe CDN). Cifrele sunt în panou.';
+    position: absolute; left: 24px; bottom: 24px; max-width: 46ch;
+    color: var(--text-muted); font-size: 14px;
+}
+/* vignetă, ca o lentilă */
+.ship-host::after {
+    content: '';
+    position: absolute; inset: 0;
+    pointer-events: none;
+    background: radial-gradient(130% 100% at 50% 45%, transparent 55%, rgba(0,0,0,.5));
+}
+
+.ship-hud {
+    position: absolute; left: 22px; top: 18px; z-index: 2;
+    display: flex; flex-direction: column; gap: 0;
+    pointer-events: none;
+}
+.sh-hud-v { font-size: clamp(26px, 3vw, 38px); font-weight: 600; letter-spacing: -.035em; color: var(--paper); font-variant-numeric: tabular-nums; text-shadow: 0 2px 20px rgba(0,0,0,.6); }
+.sh-hud-s { font-size: 13px; color: var(--text-muted); }
+
+.ship-room-tag {
+    position: absolute; left: 22px; bottom: 20px; z-index: 2;
+    padding: 8px 15px;
+    border-radius: 999px;
+    background: rgba(9,9,11,.7);
+    color: var(--paper);
+    font-size: 14px; font-weight: 600;
+    pointer-events: none;
+    opacity: 0;
+    transform: translateY(8px);
+}
+.ship-room-tag:empty { display: none; }
+.ship-room-tag.show { animation: tagIn .6s var(--spring) forwards; }
+@keyframes tagIn { to { opacity: 1; transform: none; } }
+
+/* ─────────── Panoul echipajului ─────────── */
+.ship-panel {
+    position: absolute; right: 18px; top: 18px; z-index: 3;
+    width: min(390px, 42%);
+    max-height: calc(100% - 36px);
+    overflow-y: auto;
+    padding: 24px;
+    border-radius: var(--radius-lg);
+    border: 1px solid var(--border-light);
+    background: rgba(17,17,20,.78);
+    box-shadow: 0 30px 60px rgba(0,0,0,.45);
+}
+html[data-fx="full"] .ship-panel { background: rgba(17,17,20,.55); backdrop-filter: blur(18px) saturate(150%); -webkit-backdrop-filter: blur(18px) saturate(150%); }
+
+.sp-title { font-size: 30px; font-weight: 600; letter-spacing: -.04em; color: var(--paper); margin-bottom: 8px; }
+.sp-line { font-size: 15.5px; color: var(--text-muted); margin: 0 0 14px; }
+.sp-fact { font-size: 14.5px; color: var(--text-soft); margin: 0 0 18px; padding: 12px 14px; border-radius: 14px; background: rgba(255,255,255,.04); }
+.sp-rooms { display: flex; flex-wrap: wrap; gap: 7px; }
+.sp-room {
+    display: inline-flex; align-items: center; gap: 8px;
+    padding: 8px 13px; border-radius: 999px;
+    background: rgba(255,255,255,.06); border: none;
+    color: var(--text-soft); font: 550 13.5px var(--font-ui);
+    cursor: pointer;
+    transition: background var(--t-fast), transform .45s var(--spring);
+}
+.sp-room:hover { background: rgba(255,255,255,.11); color: var(--paper); }
+.sp-room:active { transform: scale(.93); }
+.sp-room i { width: 8px; height: 8px; border-radius: 50%; }
+.sp-rooms-sm { margin-top: 18px; }
+.sp-rooms-sm .sp-room { padding: 6px 11px; font-size: 12.5px; }
+
+.sp-room-view.enter { animation: spIn .6s var(--spring) both; }
+@keyframes spIn { from { opacity: 0; transform: translateY(12px) scale(.98); filter: blur(6px); } }
+.sp-head { display: flex; align-items: center; gap: 9px; font-size: 15px; font-weight: 600; color: var(--paper); margin-bottom: 12px; }
+.sp-head i { width: 12px; height: 12px; border-radius: 4px; }
+.sp-where { color: var(--text-faint); font-weight: 500; }
+.sp-say { font-size: 18px; line-height: 1.45; letter-spacing: -.015em; color: var(--text-soft); margin: 0 0 18px; }
+.sp-say b { color: var(--paper); font-weight: 600; }
+.sp-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; margin-bottom: 18px; }
+.sp-stat { display: flex; flex-direction: column; gap: 3px; padding: 12px 14px; border-radius: 14px; background: rgba(255,255,255,.045); }
+.sp-k { font-size: 12.5px; color: var(--text-faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sp-v { font-size: 19px; font-weight: 600; letter-spacing: -.03em; color: var(--paper); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.sp-v.pos { color: var(--green); }
+.sp-v.neg { color: var(--red); }
+.sp-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+
+@media (max-width: 900px) {
+    .ship-host { height: min(440px, 58vh); min-height: 320px; }
+    .ship-panel { position: static; width: auto; max-height: none; margin-top: 12px; background: var(--surface); }
+    html[data-fx="full"] .ship-panel { background: var(--surface); backdrop-filter: none; -webkit-backdrop-filter: none; }
+    .sp-say { font-size: 16.5px; }
+}

@@ -40,7 +40,7 @@ function tickClock() {
         const pct = Math.round(m / 1440 * 100);
         const bar = $id('heroDayBar'), cap = $id('heroDayCap');
         if (bar) bar.style.width = pct + '%';
-        if (cap) cap.textContent = `ziua: ${pct}% consumată`;
+        if (cap) cap.textContent = `${pct}% din zi a trecut`;
     }
 }
 

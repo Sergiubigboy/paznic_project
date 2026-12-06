@@ -235,13 +235,9 @@ window.Chronos = (function () {
             const [r, g, b] = rgb;
             html.style.setProperty('--primary', hex);
             html.style.setProperty('--primary-rgb', `${r},${g},${b}`);
-            html.style.setProperty('--primary-dim', `rgba(${r},${g},${b},.10)`);
-            html.style.setProperty('--primary-soft', `rgba(${r},${g},${b},.14)`);
-            html.style.setProperty('--primary-glow', `rgba(${r},${g},${b},.42)`);
-            html.style.setProperty('--border-glow', `rgba(${r},${g},${b},.38)`);
-            // Textul de pe butoanele pline: închis pe accente luminoase, deschis pe cele închise
+            // Textul de pe butoanele pline: închis pe accente luminoase, alb pe cele închise
             const lum = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
-            html.style.setProperty('--on-primary', lum > 0.42 ? '#160903' : '#fff8ee');
+            html.style.setProperty('--on-primary', lum > 0.5 ? '#0b0b0c' : '#ffffff');
             if (persist) store.set('theme.resolved', hex);
         }
 
@@ -304,10 +300,14 @@ window.Chronos = (function () {
     let stateTimer = null;
     let busy = false;
 
+    let lastMood = null;
     function applyMood(st) {
         if (!st) return;
-        html.style.setProperty('--mood', st.color || '#ff5a1f');
-        html.style.setProperty('--mood-rgb', st.color_rgb || '255,90,31');
+        const color = st.color || '#ff6a3d';
+        if (lastMood && lastMood.toLowerCase() !== color.toLowerCase()) moodWave(color);
+        lastMood = color;
+        html.style.setProperty('--mood', color);
+        html.style.setProperty('--mood-rgb', st.color_rgb || '255,106,61');
         html.style.setProperty('--mood-bpm', (st.pulse || 5.5) + 's');
         const mt = $('#cpMoodText'); if (mt) mt.textContent = st.mood_label || '—';
         const rm = $('#railMood'); if (rm) rm.textContent = st.mood_short || 'sistem activ';
@@ -544,82 +544,144 @@ window.Chronos = (function () {
         $$('[data-counter]').forEach(el => obs.observe(el));
     }
 
-    /* ─────────────── TIMP: cadranul din logo + citirea din rail ───────────────
-       Un singur timer pe minut, aliniat la începutul minutului. Acul face un
-       „pas" (tranziție CSS scurtă), apoi stă — nimic nu se mișcă între pași. */
-
-    function isoWeek(d) {
-        const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
-        const day = t.getUTCDay() || 7;
-        t.setUTCDate(t.getUTCDate() + 4 - day);
-        const y0 = new Date(Date.UTC(t.getUTCFullYear(), 0, 1));
-        return Math.ceil(((t - y0) / 86400000 + 1) / 7);
-    }
-
-    function tickTime() {
-        const n = new Date();
-        html.style.setProperty('--dial-rot', ((Math.floor(n.getTime() / 60000) % 60000) * 6) + 'deg');
-        const y0 = new Date(n.getFullYear(), 0, 1);
-        const doy = Math.floor((n - y0) / 86400000) + 1;
-        const days = ((n.getFullYear() % 4 === 0 && n.getFullYear() % 100 !== 0) || n.getFullYear() % 400 === 0) ? 366 : 365;
-        const pad = v => String(v).padStart(2, '0');
-        const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
-        set('rrDay', `${doy}/${days}`);
-        set('rrWeek', pad(isoWeek(n)));
-        set('rrClock', `${pad(n.getHours())}:${pad(n.getMinutes())}`);
-        set('tbRev', `${String(n.getFullYear()).slice(2)}.${pad(n.getMonth() + 1)}.${pad(n.getDate())}`);
-    }
-
-    function initTime() {
-        tickTime();
-        const msToNext = 60000 - (Date.now() % 60000) + 30;
-        setTimeout(() => {
-            tickTime();
-            setInterval(() => { if (!document.hidden) tickTime(); }, 60000);
-        }, msToNext);
-        document.addEventListener('visibilitychange', () => { if (!document.hidden) tickTime(); });
-    }
-
-    /* ─────────────── HAOS → ORDINE (titluri) ───────────────
-       Textul pornește din caractere aleatoare și se „adună" de la stânga la
-       dreapta, ~0.6s, o singură dată. setInterval scurt, oprit la final. */
-
-    const GLYPHS = 'ABCDEFGHIJKLMNOPRSTUVXZ0123456789#%&+=/<>¤§';
     const reduceMotion = () => window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const fxFull = () => html.getAttribute('data-fx') !== 'lite';
 
-    function scramble(el, text) {
+    /* ─────────────── TITLURI: apar cuvânt cu cuvânt, din blur ───────────────
+       Doar CSS (animation-delay pe fiecare cuvânt); JS-ul doar împarte textul. */
+    function reveal(el, text) {
         if (!el) return;
-        const target = text != null ? String(text) : el.textContent;
-        clearInterval(el._scr);
-        if (reduceMotion() || !target.trim()) { el.textContent = target; return; }
-        const chars = Array.from(target);
-        const lock = chars.map((c, i) => (c === ' ' ? 0 : 3 + i * 0.85 + Math.random() * 5));
-        const last = Math.max(...lock);
-        let f = 0;
-        el.classList.add('scrambling');
-        el.setAttribute('aria-label', target);
-        el._scr = setInterval(() => {
-            f++;
-            let out = '';
-            for (let i = 0; i < chars.length; i++) {
-                if (f >= lock[i]) out += esc(chars[i]);
-                else out += `<span class="sc-ch">${GLYPHS[(Math.random() * GLYPHS.length) | 0]}</span>`;
-            }
-            el.innerHTML = out;
-            if (f >= last) {
-                clearInterval(el._scr);
-                el.textContent = target;
-                el.classList.remove('scrambling');
-                el.removeAttribute('aria-label');
-            }
-        }, 30);
+        const t = text != null ? String(text) : el.textContent.trim();
+        if (reduceMotion() || !t) { el.textContent = t; return; }
+        el.setAttribute('aria-label', t);
+        el.innerHTML = t.split(/(\s+)/).filter(Boolean).map((w, i) =>
+            /^\s+$/.test(w) ? w : `<span class="rv-w" aria-hidden="true" style="--i:${i >> 1}">${esc(w)}</span>`
+        ).join('');
+    }
+    // păstrat pentru paginile care cer încă efectul vechi
+    const scramble = reveal;
+
+    function initReveal_() {
+        $$('[data-reveal]').forEach(h => {
+            const t = h.querySelector('.pt-text') || h;
+            reveal(t, t.textContent.trim());
+        });
     }
 
-    function initScramble() {
-        $$('[data-scramble]').forEach(h => {
-            const t = h.querySelector('.pt-text') || h;
-            scramble(t, t.textContent.trim());
-        });
+    /* ─────────────── VALUL DE CULOARE ───────────────
+       Când Chronos își schimbă starea: un cerc în noua culoare pornește din
+       dock și trece peste ecran, iar --primary/--mood se interpolează (CSS). */
+    function moodWave(color) {
+        if (reduceMotion() || document.hidden) return;
+        const dock = $('#chronosDock');
+        const r = dock ? dock.getBoundingClientRect() : { left: innerWidth - 60, top: innerHeight - 60, width: 0, height: 0 };
+        const w = document.createElement('div');
+        w.className = 'mood-wave';
+        const x = r.left + r.width / 2, y = r.top + r.height / 2;
+        const far = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
+        w.style.cssText = `left:${x}px;top:${y}px;--wave:${color};--wave-s:${Math.ceil(far / 20) + 4}`;
+        document.body.appendChild(w);
+        w.addEventListener('animationend', () => w.remove(), { once: true });
+    }
+
+    /* ─────────────── LUMINA DE SUB CURSOR ───────────────
+       Un singur listener pe document; doar actualizează --mx/--my pe placa de
+       sub mouse (fără rAF, fără buclă). Doar desktop + fx complet. */
+    const SPOT_SEL = '.card, .sidebar-card, .surface-card, .pulse, .menu-card, .scene-card, .stat-card, .fin-acc-card, .inv-card, .sale-card, .pj-table-wrap, .ship-panel';
+    function initSpotlight() {
+        if (!window.matchMedia('(hover: hover) and (pointer: fine)').matches) return;
+        let cur = null;
+        document.addEventListener('pointermove', e => {
+            if (!fxFull()) return;
+            const el = e.target.closest && e.target.closest(SPOT_SEL);
+            if (cur && cur !== el) { cur.style.removeProperty('--mx'); cur.style.removeProperty('--my'); }
+            cur = el;
+            if (!el) return;
+            const b = el.getBoundingClientRect();
+            el.style.setProperty('--mx', (e.clientX - b.left) + 'px');
+            el.style.setProperty('--my', (e.clientY - b.top) + 'px');
+        }, { passive: true });
+    }
+
+    /* ─────────────── CIFRE CARE SE ROSTOGOLESC ───────────────
+       Orice valoare numerică pusă de pagini în elementele de mai jos urcă
+       de la valoarea veche la cea nouă (0.9s, apoi se oprește). Păstrează
+       formatul românesc: 3.046,00 RON / 0/1 / 66.5 kg. */
+    const ROLL_SEL = '.pulse-val, .net-val, .np-val, .sc-val, .acc-balance, .dn-val, .pj-kpi-val, .pj-bil-val, .ship-big';
+    const NUM_RE = /-?\d{1,3}(?:\.\d{3})+(?:,\d+)?|-?\d+(?:[.,]\d+)?/;
+
+    function parseRo(str) {
+        const m = NUM_RE.exec(str);
+        if (!m) return null;
+        const raw = m[0];
+        let n, dec = 0, style;
+        if (/\.\d{3}/.test(raw) && (raw.includes(',') || raw.split('.').length > 2 || /\.\d{3}$/.test(raw))) {
+            style = 'ro';
+            n = parseFloat(raw.replace(/\./g, '').replace(',', '.'));
+            dec = raw.includes(',') ? raw.split(',')[1].length : 0;
+        } else if (raw.includes(',')) {
+            style = 'ro';
+            n = parseFloat(raw.replace(',', '.'));
+            dec = raw.split(',')[1].length;
+        } else {
+            style = 'dot';
+            n = parseFloat(raw);
+            dec = raw.includes('.') ? raw.split('.')[1].length : 0;
+        }
+        return { n, dec, style, raw, index: m.index };
+    }
+    function fmtLike(v, p) {
+        if (p.style === 'ro') return v.toLocaleString('ro-RO', { minimumFractionDigits: p.dec, maximumFractionDigits: p.dec });
+        return v.toFixed(p.dec);
+    }
+
+    // Scrie fără să ne auzim singuri: înregistrările propriei scrieri se aruncă
+    function rollWrite(el, t) {
+        el.textContent = t;
+        if (el._rollObs) el._rollObs.takeRecords();
+    }
+
+    function rollTo(el, oldText, finalText) {
+        const target = parseRo(finalText);
+        const prev = parseRo(oldText || '');
+        if (!target || reduceMotion() || document.hidden) return;   // textul nou e deja acolo
+        const from = prev && prev.style === target.style ? prev.n : 0;
+        if (from === target.n) return;
+        const before = finalText.slice(0, target.index), after = finalText.slice(target.index + target.raw.length);
+        const t0 = performance.now(), dur = fxFull() ? 900 : 500;
+        cancelAnimationFrame(el._rollRaf);
+        const step = now => {
+            const k = Math.min(1, (now - t0) / dur);
+            const e = 1 - Math.pow(1 - k, 4);
+            rollWrite(el, k < 1 ? before + fmtLike(from + (target.n - from) * e, target) + after : finalText);
+            if (k < 1) el._rollRaf = requestAnimationFrame(step);
+        };
+        rollWrite(el, before + fmtLike(from, target) + after);
+        el._rollRaf = requestAnimationFrame(step);
+    }
+
+    function initRoll() {
+        if (!('MutationObserver' in window)) return;
+        const watch = el => {
+            if (el._rollObs) return;
+            el._lastText = el.textContent;
+            el._rollObs = new MutationObserver(() => {
+                const txt = el.textContent;
+                if (txt === el._lastText) return;
+                const old = el._lastText;
+                el._lastText = txt;
+                rollTo(el, old, txt);
+            });
+            el._rollObs.observe(el, { childList: true, characterData: true, subtree: true });
+        };
+        $$(ROLL_SEL).forEach(watch);
+        // plăci randate mai târziu din JS: pornesc de la 0 spre valoarea lor
+        const adopt = x => { watch(x); const t = x.textContent; x._lastText = t; rollTo(x, '', t); };
+        new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(n => {
+            if (n.nodeType !== 1) return;
+            if (n.matches && n.matches(ROLL_SEL)) adopt(n);
+            if (n.querySelectorAll) n.querySelectorAll(ROLL_SEL).forEach(adopt);
+        }))).observe(document.body, { childList: true, subtree: true });
     }
 
     /* ─────────────── BOOT ─────────────── */
@@ -630,8 +692,9 @@ window.Chronos = (function () {
         initChronos();
         initReveal();
         initCounters();
-        initTime();
-        initScramble();
+        initReveal_();
+        initSpotlight();
+        initRoll();
         loadBadges();
         Theme.init();
     }
@@ -649,6 +712,8 @@ window.Chronos = (function () {
         refreshCounters: initCounters,
         refreshState,
         scramble,
+        reveal,
+        moodWave,
         theme: Theme
     };
 })();

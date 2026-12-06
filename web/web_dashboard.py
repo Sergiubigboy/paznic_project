@@ -1432,6 +1432,24 @@ def _period_dates(body):
         return None, None
 
 
+@app.route('/api/journal/transcribe', methods=['POST'])
+@requires_auth
+def journal_transcribe():
+    """Dictare când browserul n-are recunoaștere vocală (Chromium pe Pi):
+    pagina trimite un WAV, primește textul. Scrisul nu cere deblocare."""
+    from core.transcribe import transcribe, TranscribeError, guess_mime
+    f = request.files.get('audio')
+    if f is not None:
+        audio, mime = f.read(), f.mimetype or guess_mime(f.filename or '')
+    else:
+        audio, mime = request.get_data(), request.mimetype or 'audio/wav'
+    try:
+        r = transcribe(audio, mime, lang=request.args.get('lang', 'ro-RO'))
+    except TranscribeError as e:
+        return jsonify({"status": "error", "message": str(e)}), 502
+    return jsonify({"status": "ok", **r})
+
+
 @app.route('/api/journal/period', methods=['POST'])
 @requires_auth
 def journal_period_add():
@@ -3747,9 +3765,124 @@ PROJECT_ENTRY_KINDS = ('cheltuiala', 'sponsorizare', 'incasare')
 PROJECT_EVENT_KINDS = ('task', 'termen', 'plata', 'incasare', 'sponsorizare')
 PROJECT_STATUSES = ('activ', 'pauza', 'inchis')
 
+# Două feluri de proiecte: „pe ore” (Moviris — contează timpul și net/oră) și
+# „vânzări” (print 3D, flips — contează doar cât ai băgat vs. cât ai vândut).
+# Diferă doar categoriile de pornire și ce arată fișa; datele sunt aceleași.
+PROJECT_TEMPLATES = {
+    'ore': {
+        'out': ['servere', 'software', 'hardware', 'marketing', 'design', 'transport', 'taxe', 'echipă', 'altele'],
+        'in': ['clienți', 'contracte', 'abonamente', 'altele'],
+    },
+    'vanzari': {
+        'out': ['echipament', 'filament', 'ambalaje', 'utilitare', 'piese', 'livrare', 'marketing', 'diverse'],
+        'in': ['produse', 'comenzi custom', 'cadouri foto', 'diverse'],
+    },
+}
+PRINT3D_SEED_MARK = os.path.join(FINANCE_DIR, '.seed_print3d')
+
+
+def _clean_cats(values, fallback):
+    out = []
+    for v in values if isinstance(values, list) else []:
+        c = str(v or '').strip().lower()[:40]
+        if c and c not in out:
+            out.append(c)
+    return out[:24] or list(fallback)
+
+
+def _print3d_project():
+    """Proiectul de printare 3D, cu ce mi-a spus Sergiu pe 6 dec 2026:
+    imprimanta foto (153 lei) și prima vânzare (108 lei)."""
+    now = datetime.now().isoformat()
+    tpl = PROJECT_TEMPLATES['vanzari']
+    return {
+        'id': _new_id('prj'), 'name': 'Print 3D', 'description': 'printuri, poze, cadouri',
+        'status': 'activ', 'color': '#6fb6ff', 'started': '2026-12-06', 'template': 'vanzari',
+        'cats_out': list(tpl['out']), 'cats_in': list(tpl['in']),
+        'avg_hours': 0.0, 'days_per_week': 7, 'ended': '', 'pauses': [],
+        'entries': [
+            {'id': _new_id('pe'), 'kind': 'cheltuiala', 'amount': 153.0, 'date': '2026-12-06',
+             'note': 'imprimantă foto', 'category': 'echipament', 'source': 'eu',
+             'account_id': '', 'tx_id': '', 'created_at': now},
+            {'id': _new_id('pe'), 'kind': 'incasare', 'amount': 108.0, 'date': '2026-12-06',
+             'note': 'prima vânzare', 'category': 'produse', 'source': 'eu',
+             'account_id': '', 'tx_id': '', 'created_at': now},
+        ],
+        'time': [], 'budgets': [], 'events': [], 'created_at': now,
+    }
+
+
+def _mark_print3d_seeded():
+    os.makedirs(FINANCE_DIR, exist_ok=True)
+    with open(PRINT3D_SEED_MARK, 'w', encoding='utf-8') as f:
+        f.write(datetime.now().isoformat())
+
 
 def _load_projects():
-    return _load_json_list(PROJECTS_FILE)
+    if not os.path.exists(PROJECTS_FILE):
+        # Prima pornire: proiectul despre care știm deja (pornit 15 iulie 2026,
+        # ~2 h/zi). Se poate edita sau șterge din tab ca oricare altul.
+        seed = [{
+            'id': _new_id('prj'), 'name': 'Moviris', 'description': '',
+            'status': 'activ', 'color': '#ff5a1f', 'started': '2026-07-15', 'template': 'ore',
+            'cats_out': list(PROJECT_TEMPLATES['ore']['out']), 'cats_in': list(PROJECT_TEMPLATES['ore']['in']),
+            'avg_hours': 2.0, 'days_per_week': 7, 'ended': '', 'pauses': [],
+            'entries': [], 'time': [], 'budgets': [], 'events': [],
+            'created_at': datetime.now().isoformat(),
+        }, _print3d_project()]
+        _save_projects(seed)
+        _mark_print3d_seeded()
+        return seed
+    projects = _load_json_list(PROJECTS_FILE)
+    # O singură dată: proiectul de print 3D apare și unde Moviris exista deja.
+    # Semnul rămâne și dacă îl ștergi, ca să nu reapară.
+    if not os.path.exists(PRINT3D_SEED_MARK):
+        if not any('print' in (p.get('name') or '').lower() for p in projects):
+            projects.append(_print3d_project())
+            _save_projects(projects)
+        _mark_print3d_seeded()
+    return projects
+
+
+def _project_cats(p):
+    """Categoriile proiectului (ieșiri, intrări); proiectele vechi le primesc
+    din șablon, plus orice categorie folosită deja."""
+    tpl = PROJECT_TEMPLATES.get(p.get('template') or 'ore', PROJECT_TEMPLATES['ore'])
+    out = _clean_cats(p.get('cats_out'), tpl['out'])
+    inc = _clean_cats(p.get('cats_in'), tpl['in'])
+    for e in p.get('entries', []):
+        c = (e.get('category') or '').strip().lower()
+        if not c:
+            continue
+        lst = out if e.get('kind') == 'cheltuiala' else inc if e.get('kind') == 'incasare' else None
+        if lst is not None and c not in lst:
+            lst.append(c)
+    return out, inc
+
+
+def _project_auto_hours(p, today=None):
+    """Orele estimate din media zilnică: zilele de la pornire până azi (sau
+    până la închidere / începutul pauzei curente), minus pauzele încheiate,
+    × ore pe zi × zile lucrate pe săptămână / 7. Întoarce (ore, zile)."""
+    avg = _num(p.get('avg_hours'))
+    started = p.get('started') or ''
+    if avg <= 0 or not _valid_date(started):
+        return 0.0, 0
+    d0 = datetime.strptime(started, '%Y-%m-%d').date()
+    end = today or datetime.now().date()
+    stop = p.get('ended') if p.get('status') == 'inchis' else p.get('paused_at') if p.get('status') == 'pauza' else ''
+    if stop and _valid_date(stop):
+        end = min(end, datetime.strptime(stop, '%Y-%m-%d').date())
+    days = (end - d0).days + 1
+    for ps in p.get('pauses', []):
+        if _valid_date(ps.get('from', '')) and _valid_date(ps.get('to', '')):
+            a = max(d0, datetime.strptime(ps['from'], '%Y-%m-%d').date())
+            b = min(end, datetime.strptime(ps['to'], '%Y-%m-%d').date())
+            if b >= a:
+                days -= (b - a).days + 1
+    days = max(0, days)
+    dpw = min(7, max(1, int(_num(p.get('days_per_week'), 7))))
+    return round(days * avg * dpw / 7, 1), days
 
 
 def _save_projects(projects):
@@ -3784,18 +3917,36 @@ def _project_stats(p):
         return round(sum(_num(e.get('amount')) for e in entries
                          if e.get('kind') == kind and (source is None or e.get('source', 'eu') == source)), 2)
 
-    hours = round(sum(_num(t.get('hours')) for t in p.get('time', [])), 2)
+    hours_manual = round(sum(_num(t.get('hours')) for t in p.get('time', [])), 2)
+    hours_auto, days_counted = _project_auto_hours(p)
+    hours = round(max(0.0, hours_auto + hours_manual), 1)
     spent_own = total('cheltuiala', 'eu')
     spent_sponsor = total('cheltuiala', 'sponsor')
     sponsor = total('sponsorizare')
     income = total('incasare')
     net = round(income - spent_own, 2)
 
-    spent_by_cat = {}
+    spent_by_cat, income_by_cat = {}, {}
     for e in entries:
-        if e.get('kind') == 'cheltuiala':
+        if e.get('kind') in ('cheltuiala', 'incasare'):
             c = (e.get('category') or 'altele').strip().lower()
-            spent_by_cat[c] = round(spent_by_cat.get(c, 0) + _num(e.get('amount')), 2)
+            bucket = spent_by_cat if e['kind'] == 'cheltuiala' else income_by_cat
+            bucket[c] = round(bucket.get(c, 0) + _num(e.get('amount')), 2)
+    sales = [e for e in entries if e.get('kind') == 'incasare']
+
+    # Bilanțul în timp: după fiecare zi cu mișcări, cât ești pe plus/minus
+    # (încasat − băgat de tine). Sponsorizările nu intră: nu sunt profitul tău.
+    series, run = [], 0.0
+    for e in sorted(entries, key=lambda e: (e.get('date', ''), e.get('created_at', ''))):
+        if e.get('kind') == 'incasare':
+            delta = _num(e.get('amount'))
+        elif e.get('kind') == 'cheltuiala' and e.get('source', 'eu') == 'eu':
+            delta = -_num(e.get('amount'))
+        else:
+            continue
+        run += delta
+        series.append({'date': e.get('date', ''), 'delta': round(delta, 2), 'net': round(run, 2),
+                       'note': e.get('note') or e.get('category') or ''})
     budgets = []
     for b in p.get('budgets', []):
         c = (b.get('category') or '').strip().lower()
@@ -3812,6 +3963,9 @@ def _project_stats(p):
 
     return {
         'hours': hours,
+        'hours_auto': hours_auto,
+        'hours_manual': hours_manual,
+        'days_counted': days_counted,
         'spent_own': spent_own,
         'spent_sponsor': spent_sponsor,
         'spent_total': round(spent_own + spent_sponsor, 2),
@@ -3824,6 +3978,10 @@ def _project_stats(p):
         'budget_total': round(sum(b['amount'] for b in budgets), 2),
         'budgets': budgets,
         'spent_by_cat': spent_by_cat,
+        'income_by_cat': income_by_cat,
+        'sales_count': len(sales),
+        'avg_sale': round(income / len(sales), 2) if sales else None,
+        'series': series,
         'planned_out': planned_out,
         'planned_in': planned_in,
         'overdue': len([e for e in open_events if e.get('date', '') < today]),
@@ -3836,6 +3994,8 @@ def _projects_payload(projects):
     for p in projects:
         q = dict(p)
         q['stats'] = _project_stats(p)
+        q['template'] = p.get('template') or 'ore'
+        q['cats_out'], q['cats_in'] = _project_cats(p)
         q['entries'] = sorted(p.get('entries', []), key=lambda e: e.get('date', ''), reverse=True)
         q['time'] = sorted(p.get('time', []), key=lambda e: e.get('date', ''), reverse=True)
         q['events'] = sorted(p.get('events', []), key=lambda e: e.get('date', ''))
@@ -3881,7 +4041,7 @@ def _add_project_entry(projects, p, body):
         'amount': round(amount, 2),
         'date': date,
         'note': (body.get('note') or '').strip()[:140],
-        'category': (body.get('category') or '').strip().lower()[:40] if kind == 'cheltuiala' else '',
+        'category': (body.get('category') or '').strip().lower()[:40] if kind in ('cheltuiala', 'incasare') else '',
         'source': body.get('source') if kind == 'cheltuiala' and body.get('source') in ('eu', 'sponsor') else 'eu',
         'account_id': '',
         'tx_id': '',
@@ -3898,6 +4058,10 @@ def _add_project_entry(projects, p, body):
         entry['account_id'] = account_id
         entry['tx_id'] = tx['id']
     p.setdefault('entries', []).append(entry)
+    # O categorie nouă scrisă o dată devine buton data viitoare.
+    if entry['category'] and kind in ('cheltuiala', 'incasare'):
+        out, inc = _project_cats(p)
+        p['cats_out'], p['cats_in'] = out, inc
     return entry, None
 
 
@@ -3925,7 +4089,41 @@ def finance_project_save():
         projects.append(p)
     p['name'] = name
     p['description'] = (body.get('description') or '').strip()[:240]
-    p['status'] = body.get('status') if body.get('status') in PROJECT_STATUSES else p.get('status', 'activ')
+    today = datetime.now().strftime('%Y-%m-%d')
+    old_status = p.get('status', 'activ')
+    new_status = body.get('status') if body.get('status') in PROJECT_STATUSES else old_status
+    if new_status != old_status:
+        if new_status == 'pauza':
+            p['paused_at'] = today
+        elif old_status == 'pauza' and p.get('paused_at'):
+            # pauza se încheie ieri: azi se lucrează din nou
+            y = (datetime.now() - timedelta(days=1)).strftime('%Y-%m-%d')
+            if y >= p['paused_at']:
+                p.setdefault('pauses', []).append({'from': p['paused_at'], 'to': y})
+            p.pop('paused_at', None)
+        if new_status == 'inchis' and not body.get('ended'):
+            p['ended'] = today
+    p['status'] = new_status
+    if 'ended' in body:
+        e = body.get('ended') or ''
+        p['ended'] = e if (e == '' or _valid_date(e)) else p.get('ended', '')
+    if 'avg_hours' in body:
+        p['avg_hours'] = round(min(24.0, max(0.0, _num(body.get('avg_hours')))), 2)
+    if 'days_per_week' in body:
+        p['days_per_week'] = min(7, max(1, int(_num(body.get('days_per_week'), 7))))
+    if body.get('template') in PROJECT_TEMPLATES:
+        p['template'] = body['template']
+    p.setdefault('template', 'ore')
+    tpl = PROJECT_TEMPLATES[p['template']]
+    if 'cats_out' in body:
+        p['cats_out'] = _clean_cats(body.get('cats_out'), tpl['out'])
+    if 'cats_in' in body:
+        p['cats_in'] = _clean_cats(body.get('cats_in'), tpl['in'])
+    p.setdefault('cats_out', list(tpl['out']))
+    p.setdefault('cats_in', list(tpl['in']))
+    p.setdefault('avg_hours', 0.0)
+    p.setdefault('days_per_week', 7)
+    p.setdefault('pauses', [])
     color = (body.get('color') or '').strip()
     p['color'] = color if _HEX_RE.match(color) else p.get('color', '#ff5a1f')
     started = body.get('started') or p.get('started') or datetime.now().strftime('%Y-%m-%d')
@@ -3996,8 +4194,8 @@ def finance_project_time_add():
     if not p:
         return jsonify({'status': 'error', 'message': 'Proiect inexistent'}), 404
     hours = _num(body.get('hours'), -1)
-    if hours <= 0 or hours > 24:
-        return jsonify({'status': 'error', 'message': 'Ore invalide (0–24)'}), 400
+    if hours == 0 or abs(hours) > 200:
+        return jsonify({'status': 'error', 'message': 'Corecție invalidă (±200 h, nu 0)'}), 400
     date = body.get('date') or datetime.now().strftime('%Y-%m-%d')
     if not _valid_date(date):
         return jsonify({'status': 'error', 'message': 'Dată invalidă'}), 400

@@ -4,9 +4,9 @@
 {% block topbar_title %}Acasă{% endblock %}
 
 {% block head_extra %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/home.css') }}?v=4.0">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/home.css') }}?v=5.0">
 <!-- three.js e cerut doar de nucleul 3D, și doar după ce pagina a terminat ce avea de făcut -->
-<script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js" } }</script>
+<script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.186.0/build/three.module.js" } }</script>
 {% endblock %}
 
 {% block content %}
@@ -15,48 +15,32 @@
     <!-- ═══════════ HERO ═══════════ -->
     <section class="hero">
         <div class="hero-main">
-            <div class="hero-eyebrow">
-                <span class="dot"></span><span id="homeDate">—</span>
-            </div>
+            <div class="hero-eyebrow"><span id="homeDate">—</span></div>
             <h1 class="hero-greet" id="homeGreeting">Bun venit</h1>
             <p class="hero-line" id="homeLine">Se sincronizează sistemul…</p>
             <div class="hero-cta">
-                <button class="btn btn-primary" id="heroAsk"><svg class="ico"><use href="#i-chronos"/></svg>Vorbește cu Chronos</button>
-                <button class="btn" id="heroSearch"><svg class="ico"><use href="#i-search"/></svg>Caută <span class="kbd">Ctrl K</span></button>
+                <button class="btn btn-primary btn-lg" id="heroAsk"><svg class="ico"><use href="#i-chronos"/></svg>Vorbește cu Chronos</button>
+                <button class="btn btn-lg" id="heroSearch"><svg class="ico"><use href="#i-search"/></svg>Caută <span class="kbd">Ctrl K</span></button>
             </div>
             <div class="hero-clock" aria-label="Ora">
-                <div class="clock-time" id="heroTime">--:--</div>
-                <div class="clock-side">
-                    <div class="clock-sec" id="heroSecs">--</div>
-                    <div class="clock-bar" aria-hidden="true"><i id="heroDayBar"></i></div>
-                    <div class="clock-cap" id="heroDayCap">ziua: —</div>
-                </div>
+                <span class="clock-time" id="heroTime">--:--</span><span class="clock-sec" id="heroSecs">--</span>
+                <span class="clock-side">
+                    <span class="clock-bar" aria-hidden="true"><i id="heroDayBar"></i></span>
+                    <span class="clock-cap" id="heroDayCap">—</span>
+                </span>
             </div>
         </div>
 
-        <!-- Fig. 1 — nucleul: zgomot dimineața, cristal când ziua e bifată.
-             core3d.js îl randează DOAR la cerere; până se încarcă (sau fără
-             WebGL / fără internet) rămâne desenul SVG static de dedesubt. -->
+        <!-- Nucleul: zgomot dimineața, cristal când ziua e bifată. core3d.js îl
+             randează doar la cerere; fără WebGL rămâne cercul de dedesubt. -->
         <figure class="hero-core" id="heroCore" role="img" aria-label="Starea zilei">
+            <span class="core-glow" aria-hidden="true"></span>
             <svg class="core-fallback" viewBox="0 0 200 200" aria-hidden="true">
-                <g fill="none" stroke="currentColor" stroke-width="1">
-                    <polygon points="100,28 162,64 162,136 100,172 38,136 38,64"/>
-                    <path d="M100 28L100 100L162 64M100 100L162 136M100 100L100 172M100 100L38 136M100 100L38 64"/>
-                    <path d="M69 46L131 46L162 100L131 154L69 154L38 100Z" opacity=".45"/>
-                </g>
-                <ellipse cx="100" cy="100" rx="92" ry="30" fill="none" stroke="currentColor" stroke-dasharray="2 5" opacity=".5"/>
+                <circle cx="100" cy="100" r="62" fill="none" stroke="currentColor" stroke-width="1"/>
+                <circle cx="100" cy="100" r="86" fill="none" stroke="currentColor" stroke-width="1" opacity=".4"/>
             </svg>
             <canvas id="coreCanvas" aria-hidden="true"></canvas>
-            <svg class="core-annot" viewBox="0 0 400 400" preserveAspectRatio="none" aria-hidden="true">
-                <path class="scribble" d="M318 92c-38-44-139-58-205-18C48 113 38 212 82 283c47 74 166 92 232 44 60-44 71-139 31-206-9-16-22-30-37-41"/>
-                <path class="scribble s2" d="M355 340c-12-14-24-22-41-27M314 313l9 13M314 313l15-3"/>
-                <path class="dim" d="M40 372H360M40 366v12M360 366v12"/>
-            </svg>
-            <figcaption class="core-cap">
-                <span class="cc-fig">fig. 1</span>
-                <span class="cc-txt" id="coreCap">ordine</span>
-                <b class="cc-val" id="coreVal">—</b>
-            </figcaption>
+            <figcaption class="core-cap"><b id="coreVal">—</b> <span id="coreCap">din ziua de azi e în ordine</span></figcaption>
         </figure>
     </section>
 
@@ -295,14 +279,14 @@
 {% endblock %}
 
 {% block scripts %}
-<script src="{{ url_for('static', filename='js/home.js') }}?v=4.0"></script>
+<script src="{{ url_for('static', filename='js/home.js') }}?v=5.0"></script>
 <script>
 (function () {
     // Nucleul 3D se încarcă abia când browserul e liber: datele panoului au prioritate.
     var load = function () {
         var s = document.createElement('script');
         s.type = 'module';
-        s.src = "{{ url_for('static', filename='js/core3d.js') }}?v=1.0";
+        s.src = "{{ url_for('static', filename='js/core3d.js') }}?v=2.0";
         document.body.appendChild(s);
     };
     if ('requestIdleCallback' in window) requestIdleCallback(load, { timeout: 2000 });

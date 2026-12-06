@@ -28,7 +28,10 @@ function init() {
     const isLite = () => html.getAttribute('data-fx') === 'lite';
     const mqReduce = window.matchMedia('(prefers-reduced-motion: reduce)');
     const finePointer = window.matchMedia('(hover: hover) and (pointer: fine)').matches;
-    const cssVar = (name, fb) => getComputedStyle(html).getPropertyValue(name).trim() || fb;
+    // Valoarea-țintă (cea pusă de JS), nu cea calculată: --mood e animat de CSS,
+    // iar în timpul tranziției getComputedStyle ar da o nuanță intermediară
+    const cssVar = (name, fb) => html.style.getPropertyValue(name).trim()
+        || getComputedStyle(html).getPropertyValue(name).trim() || fb;
 
     let renderer;
     try {
@@ -45,7 +48,7 @@ function init() {
     camera.position.set(0, 0.45, 9.4);
     camera.lookAt(0, 0, 0);
 
-    let accentHex = cssVar('--primary', '#ff5a1f');
+    let accentHex = cssVar('--mood', '#ff6a3d');
     const accent = new THREE.Color(accentHex);
     const PAPER = new THREE.Color('#f2ecdf');
 
@@ -92,33 +95,23 @@ function init() {
         new THREE.Float32BufferAttribute(order, 3)
     ];
 
-    /* ─────────── Materiale: placă închisă + contur de desen + noduri ─────────── */
+    /* ─────────── Materiale: corp mat, muchii abia vizibile, noduri luminoase ─────────── */
     const core = new THREE.Group();
     scene.add(core);
 
     const solid = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({
-        color: 0x1d1a16, emissive: 0x060504, flatShading: true,
+        color: 0x18181c, emissive: 0x050507, flatShading: true,
         polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1
     }));
     const wire = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({
-        color: PAPER, wireframe: true, transparent: true, opacity: 0.2, depthWrite: false
+        color: PAPER, wireframe: true, transparent: true, opacity: 0.07, depthWrite: false
     }));
     const nodes = new THREE.Points(geo, new THREE.PointsMaterial({
-        color: accent, size: 2.6, sizeAttenuation: false, transparent: true, opacity: 0.95, depthWrite: false
+        color: accent, size: 2.2, sizeAttenuation: false, transparent: true, opacity: 0.85, depthWrite: false
     }));
     core.add(solid, wire, nodes);
 
-    // Forma-țintă, punctată (planul, nu realitatea)
-    const S0 = R * 0.9 * 2 * 1.04;
-    const ghost = new THREE.LineSegments(
-        new THREE.EdgesGeometry(new THREE.BoxGeometry(S0, S0, S0)),
-        new THREE.LineDashedMaterial({ color: PAPER, dashSize: 0.07, gapSize: 0.06, transparent: true, opacity: 0.22 })
-    );
-    ghost.applyMatrix4(tilt);
-    ghost.computeLineDistances();
-    core.add(ghost);
-
-    /* ─────────── Cadranul înclinat ─────────── */
+    /* ─────────── O orbită: un inel fin și un punct pe minutul curent ─────────── */
     const dial = new THREE.Group();
     dial.rotation.x = -1.2;
     dial.rotation.y = 0.12;
@@ -134,43 +127,22 @@ function init() {
         return p;
     };
     dial.add(new THREE.Line(
-        new THREE.BufferGeometry().setFromPoints(circlePts(RING, 180)),
-        new THREE.LineBasicMaterial({ color: PAPER, transparent: true, opacity: 0.26 })
-    ));
-    const outer = new THREE.Line(
-        new THREE.BufferGeometry().setFromPoints(circlePts(RING + 0.34, 180)),
-        new THREE.LineDashedMaterial({ color: PAPER, dashSize: 0.05, gapSize: 0.11, transparent: true, opacity: 0.18 })
-    );
-    outer.computeLineDistances();
-    dial.add(outer);
-
-    const tickPts = [];
-    for (let i = 0; i < 60; i++) {
-        const a = i / 60 * Math.PI * 2;
-        const len = i % 5 === 0 ? 0.2 : 0.08;
-        tickPts.push(
-            new THREE.Vector3(Math.sin(a) * RING, Math.cos(a) * RING, 0),
-            new THREE.Vector3(Math.sin(a) * (RING + len), Math.cos(a) * (RING + len), 0)
-        );
-    }
-    dial.add(new THREE.LineSegments(
-        new THREE.BufferGeometry().setFromPoints(tickPts),
-        new THREE.LineBasicMaterial({ color: PAPER, transparent: true, opacity: 0.42 })
+        new THREE.BufferGeometry().setFromPoints(circlePts(RING, 200)),
+        new THREE.LineBasicMaterial({ color: PAPER, transparent: true, opacity: 0.12 })
     ));
 
-    // Acul minutelor: un triunghi mic pe inel
     const hand = new THREE.Group();
-    const tri = new THREE.Shape();
-    tri.moveTo(0, RING - 0.02); tri.lineTo(-0.09, RING + 0.24); tri.lineTo(0.09, RING + 0.24); tri.closePath();
-    const handMat = new THREE.MeshBasicMaterial({ color: accent, side: THREE.DoubleSide });
-    hand.add(new THREE.Mesh(new THREE.ShapeGeometry(tri), handMat));
+    const handMat = new THREE.MeshBasicMaterial({ color: accent });
+    const dot = new THREE.Mesh(new THREE.SphereGeometry(0.075, 16, 12), handMat);
+    dot.position.set(0, RING, 0);
+    hand.add(dot);
     dial.add(hand);
 
     /* ─────────── Lumini ─────────── */
-    scene.add(new THREE.HemisphereLight(0xfff0dc, 0x0b0a09, 0.9));
-    const key = new THREE.DirectionalLight(0xffe6cc, 2.3);
+    scene.add(new THREE.HemisphereLight(0xf4f4ff, 0x09090b, 0.8));
+    const key = new THREE.DirectionalLight(0xffffff, 2.0);
     key.position.set(3, 4, 5);
-    const rim = new THREE.DirectionalLight(accent, 2.8);
+    const rim = new THREE.DirectionalLight(accent, 3.4);
     rim.position.set(-4, -1.5, -3);
     scene.add(key, rim);
 
@@ -329,15 +301,18 @@ function init() {
     });
 
     /* ─────────── Culoarea de accent (manual / WLED / starea lui Chronos) ─────────── */
+    // Trece lin în noua culoare, în același ritm cu restul interfeței (1.4s)
+    let colorAnim = null;
     new MutationObserver(() => {
-        const c = cssVar('--primary', '#ff5a1f');
+        const c = cssVar('--mood', '#ff6a3d');
         if (c === accentHex) return;
         accentHex = c;
-        accent.set(c);
-        nodes.material.color.set(c);
-        rim.color.set(c);
-        handMat.color.set(c);
-        invalidate();
+        const from = accent.clone(), to = new THREE.Color(c);
+        const paint = col => { accent.copy(col); nodes.material.color.copy(col); rim.color.copy(col); handMat.color.copy(col); };
+        if (colorAnim) anims.delete(colorAnim);
+        if (mqReduce.matches) { paint(to); invalidate(); return; }
+        const tmp = new THREE.Color();
+        colorAnim = tween(1400, easeInOut, k => paint(tmp.copy(from).lerp(to, k)), () => { colorAnim = null; });
     }).observe(html, { attributes: true, attributeFilter: ['style', 'data-fx'] });
 
     /* ─────────── Dimensiune, vizibilitate ─────────── */
@@ -349,7 +324,7 @@ function init() {
         renderer.setSize(w, h, false);
         camera.aspect = w / h;
         camera.updateProjectionMatrix();
-        nodes.material.size = 2.6 * dpr;
+        nodes.material.size = 2.2 * dpr;
         invalidate();
     }
     new ResizeObserver(resize).observe(host);

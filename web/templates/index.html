@@ -36,9 +36,32 @@
 #jmText { min-height: 150px; }
 .jm-range-label { font-size: 12.5px; color: var(--text-muted); }
 .day-group.period-group { border-left: 3px solid var(--primary); padding-left: 12px; }
-.period-badge { font-size: 10.5px; font-weight: 800; letter-spacing: .6px; text-transform: uppercase; color: var(--primary); }
+.period-badge { font-size: 10.5px; font-weight: 800; letter-spacing: 0; text-transform: none; color: var(--primary); }
 .jm-judge { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-soft); margin-top: 6px; cursor: pointer; }
 .journal-lock-err { color: var(--red); font-size: 12.5px; min-height: 18px; margin-top: 8px; }
+
+/* Dictare: microfonul stă în colțul câmpului, textul curge pe toată lățimea */
+.dict-field { position: relative; }
+.dict-field textarea { display: block; padding-bottom: 54px; }
+.dict-btn { position: absolute; right: 8px; bottom: 8px; isolation: isolate; }
+.dict-btn .ico { width: 19px; height: 19px; }
+.dict-btn::after {
+    content: ''; position: absolute; inset: 0; z-index: -1; border-radius: 50%;
+    background: var(--mood); opacity: 0; pointer-events: none;
+}
+.dict-btn.is-on, .dict-btn.is-on:hover { background: var(--mood); color: var(--on-primary); }
+.dict-btn.is-on::after { animation: dictRing 1.5s var(--ease) infinite; }
+.dict-btn.is-busy { pointer-events: none; }
+.dict-btn.is-busy .ico { animation: dictBreath .9s ease-in-out infinite alternate; }
+@keyframes dictRing { from { transform: scale(1); opacity: .45; } to { transform: scale(1.75); opacity: 0; } }
+@keyframes dictBreath { from { opacity: 1; } to { opacity: .3; } }
+.dict-status { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 13px; color: var(--text-muted); }
+.dict-status:empty { display: none; }
+.dict-status.is-live::before {
+    content: ''; flex: 0 0 7px; height: 7px; border-radius: 50%;
+    background: var(--mood); animation: dictBreath .8s ease-in-out infinite alternate;
+}
+.dict-status.is-error { color: var(--red); }
 </style>
 {% endblock %}
 
@@ -72,7 +95,11 @@
                             <label>până la <input type="date" id="jmTo" class="form-input"></label>
                         </div>
                     </div>
-                    <textarea id="jmText" placeholder="Scrie liber despre toată perioada — ce a fost, cum te-ai simțit, ce s-a întâmplat. Rămâne o singură intrare, cu analiză și scoruri pentru toată perioada."></textarea>
+                    <div class="dict-field">
+                        <textarea id="jmText" placeholder="Scrie liber despre toată perioada — ce a fost, cum te-ai simțit, ce s-a întâmplat. Rămâne o singură intrare, cu analiză și scoruri pentru toată perioada."></textarea>
+                        <button type="button" class="icon-btn dict-btn" data-dictate="jmText" data-dictate-status="jmDictStatus" aria-label="Dictează" aria-pressed="false" title="Dictează"><svg class="ico"><use href="#i-mic"/></svg></button>
+                    </div>
+                    <div class="dict-status" id="jmDictStatus" role="status" aria-live="polite"></div>
                     <label class="jm-judge"><input type="checkbox" id="jmJudge" checked> Analizează perioada (rezumat + scoruri)</label>
                     <div class="btn-row" style="margin-top:12px">
                         <button type="button" class="btn btn-primary" id="jmSaveBtn">💾 Salvează perioada</button>
@@ -82,7 +109,11 @@
 
                 <!-- ═══ O ZI ═══ -->
                 <div id="jmSingle">
-                <textarea id="newEntryText" placeholder="Ce s-a întâmplat azi? Cum te simți? Scrie liber..."></textarea>
+                <div class="dict-field">
+                    <textarea id="newEntryText" placeholder="Ce s-a întâmplat azi? Cum te simți? Scrie liber..."></textarea>
+                    <button type="button" class="icon-btn dict-btn" data-dictate="newEntryText" data-dictate-status="newEntryDictStatus" aria-label="Dictează" aria-pressed="false" title="Dictează"><svg class="ico"><use href="#i-mic"/></svg></button>
+                </div>
+                <div class="dict-status" id="newEntryDictStatus" role="status" aria-live="polite"></div>
 
                 <!-- Date picker -->
                 <div class="journal-date-section">
@@ -225,6 +256,7 @@
 <script src="{{ url_for('static', filename='js/journal-lock.js') }}?v=1.0"></script>
 <script src="{{ url_for('static', filename='js/journal-multi.js') }}?v=2.0"></script>
 <script src="{{ url_for('static', filename='js/script.js') }}?v=2.3"></script>
+<script src="{{ url_for('static', filename='js/journal-dictation.js') }}?v=1.0"></script>
 <script>
 // Populate sidebar today status from day status data
 document.addEventListener('dayStatusLoaded', async (e) => {

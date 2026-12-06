@@ -15,6 +15,8 @@ let pjCalMonth = (() => { const d = new Date(); return new Date(d.getFullYear(),
 let pjSelectedDay = null;
 let pjEntryKind = 'cheltuiala';
 let pjColor = '#ff5a1f';
+let pjTimeSign = 1;
+let pjTemplate = 'vanzari';
 
 const PJ_COLORS = ['#ff5a1f', '#ffb22e', '#93e07a', '#6fb6ff', '#ff7aa8', '#c9a7ff', '#5fd4c4', '#f2ecdf'];
 const PJ_STATUS = { activ: ['Activ', 'ok'], pauza: ['Pe pauză', 'warn'], inchis: ['Închis', ''] };
@@ -23,11 +25,22 @@ const PJ_KIND_LABEL = {
     task: 'Task', termen: 'Termen', plata: 'Plată'
 };
 const PJ_KIND_HINT = {
-    cheltuiala: 'Bani ieșiți pe proiect. Alege dacă au fost din buzunarul tău sau din banii de sponsorizare.',
+    cheltuiala: 'Bani ieșiți pe proiect: unelte, materiale, ambalaje, servicii.',
     sponsorizare: 'Bani primiți ca să-i bagi în proiect (sponsori, granturi). Nu e profit — e buget de cheltuit.',
-    incasare: 'Bani primiți înapoi din proiect: vânzări, clienți, contracte. Asta e cifra de afaceri.'
+    incasare: 'Bani primiți din proiect: vânzări, clienți, contracte. Asta e cifra de afaceri.'
 };
-const PJ_DEFAULT_CATS = ['servere', 'software', 'hardware', 'marketing', 'design', 'transport', 'taxe', 'echipă', 'altele'];
+// Aceleași ca PROJECT_TEMPLATES din web_dashboard.py
+const PJ_TEMPLATES = {
+    ore: {
+        out: ['servere', 'software', 'hardware', 'marketing', 'design', 'transport', 'taxe', 'echipă', 'altele'],
+        in: ['clienți', 'contracte', 'abonamente', 'altele']
+    },
+    vanzari: {
+        out: ['echipament', 'filament', 'ambalaje', 'utilitare', 'piese', 'livrare', 'marketing', 'diverse'],
+        in: ['produse', 'comenzi custom', 'cadouri foto', 'diverse']
+    }
+};
+const PJ_ENTRY_TITLE = { cheltuiala: 'Am cumpărat', incasare: 'Am vândut', sponsorizare: 'Sponsorizare' };
 const PJ_MONTHS = ['ianuarie', 'februarie', 'martie', 'aprilie', 'mai', 'iunie', 'iulie',
     'august', 'septembrie', 'octombrie', 'noiembrie', 'decembrie'];
 
@@ -51,6 +64,7 @@ async function loadProjects() {
         }
         renderProjects();
         if (typeof registerPaletteActions === 'function') registerPaletteActions();
+        if (window.shipRefresh) window.shipRefresh();   // motoarele navei = proiectele
     } catch (e) {
         console.error('projects load', e);
         flash('Nu pot încărca proiectele', 'error');
@@ -78,7 +92,7 @@ function renderPjStats() {
     const t = pjTotals;
     $('pjIncome').textContent = money(t.income || 0);
     $('pjOwn').textContent = money(t.spent_own || 0);
-    $('pjOwnSub').textContent = `${pjHours(t.hours || 0)} lucrate în total`;
+    $('pjOwnSub').textContent = `≈ ${pjHours(t.hours || 0)} lucrate în total`;
     $('pjSponsor').textContent = money(t.sponsor || 0);
     const left = (t.sponsor || 0) - (t.spent_sponsor || 0);
     $('pjSponsorSub').textContent = left > 0 ? `${money(left)} încă de cheltuit` : 'cheltuite integral';
@@ -163,8 +177,18 @@ function renderPjDetail() {
 
     const kpi = (lbl, val, sub, cls = '') =>
         `<div class="pj-kpi ${cls}"><span class="pj-kpi-lbl">${lbl}</span><span class="pj-kpi-val">${val}</span>${sub ? `<span class="pj-kpi-sub">${sub}</span>` : ''}</div>`;
-    $('pjdKpis').innerHTML = [
-        kpi('Ore', pjHours(st.hours), p.time.length ? `${p.time.length} sesiuni` : 'nimic logat'),
+    const sales = p.template === 'vanzari';
+    $('pjdTimeBtn').style.display = sales && !p.avg_hours && !st.hours_manual ? 'none' : '';
+    $('pjdKpis').innerHTML = sales ? [
+        kpi('Băgat', money(st.spent_own), st.spent_sponsor ? `+ ${money(st.spent_sponsor)} din sponsorizări` : `${p.entries.filter(e => e.kind === 'cheltuiala').length} cumpărături`),
+        kpi('Vândut', money(st.income), st.sales_count ? `${st.sales_count} ${st.sales_count === 1 ? 'vânzare' : 'vânzări'}` : 'nimic încă'),
+        kpi('Bilanț', pjSigned(st.net), st.net < 0 ? 'pe minus' : st.net > 0 ? 'pe plus' : 'pe zero', st.net > 0 ? 'pos' : st.net < 0 ? 'neg' : ''),
+        kpi('Vânzare medie', st.avg_sale == null ? '—' : money(st.avg_sale), ''),
+        kpi('Ore', p.avg_hours || st.hours_manual ? pjHours(st.hours) : '—', p.avg_hours ? pjHoursSub(p) : ''),
+        kpi('Planificat', `<span class="neg">−${moneyShort(st.planned_out)}</span> <span class="pos">+${moneyShort(st.planned_in)}</span>`,
+            `${st.open_events} în calendar`)
+    ].join('') : [
+        kpi('Ore', (p.avg_hours ? '≈ ' : '') + pjHours(st.hours), pjHoursSub(p)),
         kpi('Băgat de tine', money(st.spent_own), st.spent_sponsor ? `+ ${money(st.spent_sponsor)} din sponsorizări` : ''),
         kpi('Sponsorizări', money(st.sponsor), st.sponsor ? `${money(st.sponsor_left)} rămași` : '', st.sponsor_left < 0 ? 'neg' : ''),
         kpi('Încasat', money(st.income), ''),
@@ -172,6 +196,8 @@ function renderPjDetail() {
         kpi('Planificat', `<span class="neg">−${moneyShort(st.planned_out)}</span> <span class="pos">+${moneyShort(st.planned_in)}</span>`,
             `${st.open_events} în calendar`)
     ].join('');
+
+    renderPjBilant(p);
 
     // Bugete
     const bud = $('pjdBudgets');
@@ -205,23 +231,160 @@ function renderPjDetail() {
             return `<div class="pj-log-row">
                 <span class="pj-log-date mono">${fmtDate(e.date)}</span>
                 <span class="pj-log-kind t-time">Ore</span>
-                <span class="pj-log-note">${esc(e.note || 'lucru')}</span>
-                <span class="pj-log-amt mono">${pjHours(e.hours)}</span>
+                <span class="pj-log-note">${esc(e.note || (e.hours > 0 ? 'mai mult decât media' : 'mai puțin decât media'))}</span>
+                <span class="pj-log-amt mono ${e.hours < 0 ? 'neg' : ''}">${e.hours > 0 ? '+' : '−'}${pjHours(Math.abs(e.hours))}</span>
                 <button class="pj-x" aria-label="Șterge" onclick="deleteTime('${e.id}')">×</button></div>`;
         }
         const sign = e.kind === 'cheltuiala' ? -1 : 1;
         const meta = [
-            e.kind === 'cheltuiala' && e.category ? esc(e.category) : '',
+            e.category ? esc(e.category) : '',
             e.kind === 'cheltuiala' && e.source === 'sponsor' ? 'din sponsorizare' : '',
             e.account_id ? `cont: ${esc(acc(e.account_id)?.name || '?')}` : ''
         ].filter(Boolean).join(' · ');
         return `<div class="pj-log-row">
             <span class="pj-log-date mono">${fmtDate(e.date)}</span>
-            <span class="pj-log-kind t-${e.kind}">${PJ_KIND_LABEL[e.kind]}</span>
+            <span class="pj-log-kind t-${e.kind}">${p.template === 'vanzari' && e.kind !== 'sponsorizare' ? (e.kind === 'cheltuiala' ? 'Cumpărat' : 'Vândut') : PJ_KIND_LABEL[e.kind]}</span>
             <span class="pj-log-note">${esc(e.note || PJ_KIND_LABEL[e.kind])}${meta ? `<small>${meta}</small>` : ''}</span>
             <span class="pj-log-amt mono ${sign < 0 ? 'neg' : 'pos'}">${sign < 0 ? '−' : '+'}${money(e.amount)}</span>
             <button class="pj-x" aria-label="Șterge" onclick="deleteEntry('${e.id}')">×</button></div>`;
     }).join('') : `<div class="pj-empty">Nimic încă. Loghează ore și bani pe măsură ce se întâmplă — tabelul de sus se face singur.</div>`;
+}
+
+/* ═══════════════ BILANȚ: CÂT EȘTI PE PLUS / MINUS ═══════════════
+   Cifra mare + o propoziție, curba bilanțului în timp și harta banilor:
+   la stânga unde s-au dus (pe categorii), la dreapta de unde au venit. */
+function renderPjBilant(p) {
+    const st = p.stats, wrap = $('pjdBilant');
+    const spent = st.spent_own, inc = st.income, net = st.net;
+    if (!spent && !inc) {
+        wrap.innerHTML = `<div class="pj-empty">Nimic încă. Apasă <b>Am cumpărat</b> sau <b>Am vândut</b> — de aici încolo bilanțul se face singur.</div>`;
+        return;
+    }
+    let line;
+    if (net < 0) {
+        const n = st.avg_sale ? Math.ceil(-net / st.avg_sale) : 0;
+        line = `Ești pe minus cu <b>${money(-net)}</b>.` + (n
+            ? ` Încă ${n === 1 ? 'o vânzare' : `~${n} vânzări`} ca media ta (${money(st.avg_sale)}) și ieși pe zero.`
+            : ' Prima vânzare începe să-i acopere.');
+    } else if (net > 0) {
+        line = spent ? `Ți-ai scos înapoi tot ce ai băgat și încă <b>${money(net)}</b>.` : `Ai încasat <b>${money(net)}</b> fără să bagi nimic.`;
+    } else {
+        line = 'Exact pe zero: ai scos înapoi tot ce ai băgat.';
+    }
+    const pct = spent ? Math.round(inc / spent * 100) : 100;
+    wrap.innerHTML = `
+      <div class="pj-bil-head">
+        <div class="pj-bil-num ${net > 0 ? 'pos' : net < 0 ? 'neg' : ''}"><span class="pj-bil-val">${pjSigned(net)}</span></div>
+        <div class="pj-bil-line">${line}
+          ${spent ? `<div class="pj-bil-rec" title="${money(inc)} din ${money(spent)}">
+             <div class="bar"><i style="width:${Math.min(100, pct)}%"></i></div>
+             <span class="mono">${pct}% recuperat</span></div>` : ''}
+        </div>
+      </div>
+      <div class="pj-bil-chart" id="pjBilChart" aria-label="Bilanțul în timp"></div>
+      <div class="pj-map">
+        <div class="pj-map-col out"><div class="pj-sub">Unde s-au dus <span class="faint mono">−${money(spent)}</span></div>${pjMapRows(st.spent_by_cat, '−')}</div>
+        <div class="pj-map-col in"><div class="pj-sub">De unde au venit <span class="faint mono">+${money(inc)}</span></div>${pjMapRows(st.income_by_cat, '+')}</div>
+      </div>`;
+    pjDrawBilChart(p);
+}
+
+// Rânduri de bare pe aceeași scară pentru ambele părți, ca să compari direct
+function pjMapRows(byCat, sign) {
+    const st = pjCurrent().stats;
+    const max = Math.max(1, ...Object.values(st.spent_by_cat || {}), ...Object.values(st.income_by_cat || {}));
+    const rows = Object.entries(byCat || {}).sort((a, b) => b[1] - a[1]);
+    if (!rows.length) return `<div class="pj-map-none faint">${sign === '−' ? 'nimic cumpărat încă' : 'nicio vânzare încă'}</div>`;
+    return rows.map(([c, v]) => `<div class="pj-map-row" title="${esc(c)}: ${sign}${money(v)}">
+        <span class="pj-map-cat">${esc(c)}</span>
+        <span class="pj-map-bar"><i style="width:${Math.max(2, v / max * 100)}%"></i></span>
+        <span class="pj-map-val mono">${sign}${moneyShort(v)}</span></div>`).join('');
+}
+
+// Curba în trepte: pornește de la 0, coboară la fiecare cumpărătură, urcă la
+// fiecare vânzare. Verde peste zero, roșu sub. Hover = ziua și cât erai.
+function pjDrawBilChart(p) {
+    const host = $('pjBilChart');
+    if (!host) return;
+    const W = Math.max(240, host.clientWidth || 600), H = 132, PAD = 10;
+    const series = p.stats.series || [];
+    const pts = [{ date: p.started && p.started < (series[0] || {}).date ? p.started : null, net: 0, delta: 0, origin: true },
+        ...series];
+    const today = pjToday();
+    if (series.length && series[series.length - 1].date < today) pts.push({ ...series[series.length - 1], date: today, delta: 0, tail: true });
+    const t = d => d ? new Date(d + 'T12:00').getTime() : null;
+    const t0 = t(pts[0].date) ?? t(series[0].date) - 86400000;
+    pts[0].date = pts[0].date || pjDate(new Date(t0));
+    const t1 = t(pts[pts.length - 1].date);
+    const span = t1 - t0;
+    const x = (pt, i) => span >= 2 * 86400000
+        ? PAD + (t(pt.date) - t0) / span * (W - 2 * PAD)
+        : PAD + i / Math.max(1, pts.length - 1) * (W - 2 * PAD);
+    const vals = pts.map(q => q.net);
+    const lo = Math.min(0, ...vals), hi = Math.max(0, ...vals);
+    const rng = (hi - lo) || 1;
+    const y = v => PAD + (hi - v) / rng * (H - 2 * PAD);
+    const y0 = y(0);
+    const xs = pts.map(x);
+    let d = `M${xs[0]},${y(pts[0].net)}`;
+    for (let i = 1; i < pts.length; i++) d += ` H${xs[i]} V${y(pts[i].net)}`;
+    const area = `${d} V${y0} H${xs[0]} Z`;
+    host.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img">
+        <defs>
+          <clipPath id="pjClipUp"><rect x="0" y="0" width="${W}" height="${y0}"/></clipPath>
+          <clipPath id="pjClipDn"><rect x="0" y="${y0}" width="${W}" height="${H - y0}"/></clipPath>
+        </defs>
+        <line class="pj-bil-zero" x1="0" x2="${W}" y1="${y0}" y2="${y0}"/>
+        <path class="pj-bil-area up" d="${area}" clip-path="url(#pjClipUp)"/>
+        <path class="pj-bil-area dn" d="${area}" clip-path="url(#pjClipDn)"/>
+        <path class="pj-bil-line up" d="${d}" clip-path="url(#pjClipUp)"/>
+        <path class="pj-bil-line dn" d="${d}" clip-path="url(#pjClipDn)"/>
+        <circle class="pj-bil-dot" r="4.5" cx="${xs[xs.length - 1]}" cy="${y(pts[pts.length - 1].net)}"/>
+      </svg>
+      <span class="pj-bil-zero-lbl mono" style="top:${y0}px">0</span>
+      <div class="pj-bil-tip" hidden></div>`;
+    const svg = host.querySelector('svg'), tip = host.querySelector('.pj-bil-tip'), dot = host.querySelector('.pj-bil-dot');
+    const real = pts.map((q, i) => ({ q, i })).filter(o => !o.q.tail);
+    const show = ev => {
+        const r = svg.getBoundingClientRect(), mx = ev.clientX - r.left;
+        let best = real[0];
+        for (const o of real) if (Math.abs(xs[o.i] - mx) < Math.abs(xs[best.i] - mx)) best = o;
+        const { q, i } = best;
+        dot.setAttribute('cx', xs[i]);
+        dot.setAttribute('cy', y(q.net));
+        tip.hidden = false;
+        tip.innerHTML = q.origin
+            ? `<b>${fmtDate(q.date)}</b><span>început · 0</span>`
+            : `<b>${fmtDate(q.date)}</b><span class="mono">${q.delta >= 0 ? '+' : '−'}${money(Math.abs(q.delta))}${q.note ? ' · ' + esc(q.note) : ''}</span><span class="mono">bilanț ${pjSigned(q.net)}</span>`;
+        const left = Math.min(Math.max(xs[i], 70), W - 70);
+        tip.style.left = left + 'px';
+        tip.style.top = Math.max(0, y(q.net) - 8) + 'px';
+    };
+    const hide = () => {
+        tip.hidden = true;
+        dot.setAttribute('cx', xs[xs.length - 1]);
+        dot.setAttribute('cy', y(pts[pts.length - 1].net));
+    };
+    svg.addEventListener('pointermove', show);
+    svg.addEventListener('pointerdown', show);
+    svg.addEventListener('pointerleave', hide);
+}
+let pjBilResize = 0;
+window.addEventListener('resize', () => {
+    clearTimeout(pjBilResize);
+    pjBilResize = setTimeout(() => { const p = pjCurrent(); if (p && $('pjBilChart')) pjDrawBilChart(p); }, 150);
+});
+
+// „2 h/zi din 15.07 · −10 h corecții” — de unde vine cifra de ore
+function pjHoursSub(p) {
+    const st = p.stats, bits = [];
+    if (p.avg_hours) {
+        const dpw = p.days_per_week && p.days_per_week < 7 ? ` · ${p.days_per_week} zile/săpt.` : '';
+        bits.push(`${(+p.avg_hours).toLocaleString('ro-RO')} h/zi din ${fmtDate(p.started).slice(0, 5)}${dpw}`);
+    }
+    if (st.hours_manual) bits.push(`${st.hours_manual > 0 ? '+' : '−'}${pjHours(Math.abs(st.hours_manual))} corecții`);
+    if (p.status === 'pauza') bits.push('pe pauză');
+    return bits.join(' · ') || 'pune o medie zilnică';
 }
 
 /* ═══════════════ PROIECT: CREARE / EDITARE ═══════════════ */
@@ -239,12 +402,43 @@ function openProjectModal(id) {
     $('pjDescInput').value = p ? (p.description || '') : '';
     $('pjStatusInput').value = p ? (p.status || 'activ') : 'activ';
     $('pjStartedInput').value = p ? (p.started || pjToday()) : pjToday();
+    $('pjAvgInput').value = p ? (p.avg_hours || '') : 2;
+    $('pjDpwInput').value = String(p ? (p.days_per_week || 7) : 7);
+    $('pjEndedInput').value = p ? (p.ended || '') : '';
+    $('pjCatsOut').value = p ? (p.cats_out || []).join(', ') : '';
+    $('pjCatsIn').value = p ? (p.cats_in || []).join(', ') : '';
+    setProjectTemplate(p ? (p.template || 'ore') : 'vanzari');
+    if (!p) $('pjAvgInput').value = '';
+    syncProjectStatus();
     pjColor = p ? (p.color || PJ_COLORS[0]) : PJ_COLORS[pjProjects.length % PJ_COLORS.length];
     renderColorPicker();
     $('pjDeleteBtn').style.display = p ? '' : 'none';
     openModal('projectModal');
     setTimeout(() => $('pjNameInput').focus(), 80);
 }
+// La un proiect nou, categoriile se schimbă odată cu felul lui (cât timp n-ai scris tu altele)
+function setProjectTemplate(t) {
+    const prev = PJ_TEMPLATES[pjTemplate], next = PJ_TEMPLATES[t];
+    document.querySelectorAll('#projectModal .pj-tpl .seg-tab')
+        .forEach(b => b.classList.toggle('active', b.dataset.tpl === t));
+    const swap = (id, a, b) => {
+        const v = $(id).value.trim();
+        if (!v || v === a.join(', ')) $(id).value = b.join(', ');
+    };
+    swap('pjCatsOut', prev.out, next.out);
+    swap('pjCatsIn', prev.in, next.in);
+    pjTemplate = t;
+    const sales = t === 'vanzari';
+    $('pjAvgHint').textContent = sales
+        ? 'Opțional: dacă vrei să vezi și cât câștigi pe oră, pune o medie zilnică.'
+        : 'Orele se calculează singure din data pornirii. Cât e „Pe pauză”, nu se numără.';
+}
+const pjSplitCats = v => [...new Set(v.split(',').map(x => x.trim().toLowerCase()).filter(Boolean))];
+
+function syncProjectStatus() {
+    $('pjEndedGroup').style.display = $('pjStatusInput').value === 'inchis' ? '' : 'none';
+}
+
 function editCurrentProject() { if (pjCurrentId) openProjectModal(pjCurrentId); }
 
 async function saveProject() {
@@ -253,7 +447,13 @@ async function saveProject() {
     const d = await post('/api/finance/project/save', {
         id: $('pjEditId').value || undefined, name,
         description: $('pjDescInput').value, status: $('pjStatusInput').value,
-        started: $('pjStartedInput').value, color: pjColor
+        started: $('pjStartedInput').value, color: pjColor,
+        avg_hours: parseFloat($('pjAvgInput').value) || 0,
+        template: pjTemplate,
+        cats_out: pjSplitCats($('pjCatsOut').value),
+        cats_in: pjSplitCats($('pjCatsIn').value),
+        days_per_week: parseInt($('pjDpwInput').value, 10) || 7,
+        ...($('pjStatusInput').value === 'inchis' ? { ended: $('pjEndedInput').value } : {})
     });
     if (d.status !== 'success') { flash(d.message || 'Eroare', 'error'); return; }
     closeModal('projectModal');
@@ -275,13 +475,62 @@ async function deleteProject() {
 }
 
 /* ═══════════════ MIȘCĂRI DE BANI ═══════════════ */
-function pjCategories() {
-    const set = new Set(PJ_DEFAULT_CATS);
-    pjProjects.forEach(p => {
-        (p.budgets || []).forEach(b => set.add(b.category));
-        (p.entries || []).forEach(e => e.category && set.add(e.category));
-    });
+// Categoriile proiectului curent (vin gata din server, cu tot ce ai folosit deja)
+function pjCategories(kind = 'cheltuiala') {
+    const p = pjCurrent();
+    const base = p ? (kind === 'incasare' ? p.cats_in : p.cats_out) : PJ_TEMPLATES.ore.out;
+    const set = new Set(base || []);
+    if (p && kind === 'cheltuiala') (p.budgets || []).forEach(b => set.add(b.category));
     return [...set];
+}
+
+function renderCatChips() {
+    const cur = $('peCategory').value.trim().toLowerCase();
+    const cats = pjCategories(pjEntryKind);
+    $('peCatChips').innerHTML = cats.map(c =>
+        `<button type="button" class="pj-chip${c === cur ? ' on' : ''}" role="radio" aria-checked="${c === cur}"
+                 onclick="pickCat(this.dataset.c)" data-c="${esc(c)}">${esc(c)}</button>`).join('');
+    $('pjCategoryList').innerHTML = cats.map(c => `<option value="${esc(c)}">`).join('');
+}
+function pickCat(c) {
+    $('peCategory').value = $('peCategory').value.trim().toLowerCase() === c ? '' : c;
+    syncCatChips();
+}
+function syncCatChips() {
+    const cur = $('peCategory').value.trim().toLowerCase();
+    document.querySelectorAll('#peCatChips .pj-chip').forEach(b => {
+        const on = b.dataset.c === cur;
+        b.classList.toggle('on', on);
+        b.setAttribute('aria-checked', on);
+    });
+}
+
+// Ce ai mai scris: „cutii · 45 lei” o dată, apoi un singur tap
+function renderRecent() {
+    const p = pjCurrent(), seen = new Set(), out = [];
+    if (pjEntryKind !== 'sponsorizare' && p) {
+        for (const e of p.entries) {           // deja sortate, cele mai noi întâi
+            if (e.kind !== pjEntryKind || !e.note) continue;
+            const k = e.note.trim().toLowerCase();
+            if (seen.has(k)) continue;
+            seen.add(k);
+            out.push(e);
+            if (out.length >= 6) break;
+        }
+    }
+    $('peRecent').innerHTML = out.length ? `<span class="pj-recent-lbl">Din nou</span>` + out.map(e =>
+        `<button type="button" class="pj-recent-btn" onclick="useRecent('${e.id}')">
+            <span>${esc(e.note)}</span><b class="mono">${moneyShort(e.amount)}</b></button>`).join('') : '';
+}
+function useRecent(id) {
+    const e = pjCurrent().entries.find(x => x.id === id);
+    if (!e) return;
+    $('peAmount').value = e.amount;
+    $('peNote').value = e.note;
+    $('peCategory').value = e.category || '';
+    syncCatChips();
+    $('peAmount').focus();
+    $('peAmount').select();
 }
 
 function setEntryKind(kind) {
@@ -289,9 +538,13 @@ function setEntryKind(kind) {
     document.querySelectorAll('#entryModal .pj-kind .seg-tab')
         .forEach(b => b.classList.toggle('active', b.dataset.kind === kind));
     $('peSpendRow').style.display = kind === 'cheltuiala' ? '' : 'none';
+    $('peCatRow').style.display = kind === 'sponsorizare' ? 'none' : '';
     $('peKindHint').textContent = PJ_KIND_HINT[kind];
     const p = pjCurrent();
-    $('entryModalTitle').textContent = `${PJ_KIND_LABEL[kind]}${p ? ' · ' + p.name : ''}`;
+    $('entryModalTitle').textContent = `${PJ_ENTRY_TITLE[kind]}${p ? ' · ' + p.name : ''}`;
+    if (!pjCategories(kind).includes($('peCategory').value.trim().toLowerCase())) $('peCategory').value = '';
+    renderCatChips();
+    renderRecent();
 }
 
 function openEntryModal(kind, prefill = {}) {
@@ -302,7 +555,7 @@ function openEntryModal(kind, prefill = {}) {
     $('peNote').value = prefill.note || '';
     $('peCategory').value = '';
     $('peSource').value = 'eu';
-    $('pjCategoryList').innerHTML = pjCategories().map(c => `<option value="${esc(c)}">`).join('');
+    $('peMore').open = false;
     $('peAccount').innerHTML = '<option value="">— doar evidență, nu mișca bani —</option>' +
         (_accounts || []).map(a => `<option value="${a.id}">${esc(a.icon || '')} ${esc(a.name)} · ${money(a.balance)}</option>`).join('');
     $('peJustTick').style.display = prefill.eventId ? '' : 'none';
@@ -327,7 +580,7 @@ async function saveEntry() {
         : await post('/api/finance/project/entry/add', fields);
     if (d.status !== 'success') { flash(d.message || 'Eroare', 'error'); return; }
     closeModal('entryModal');
-    flash(`${PJ_KIND_LABEL[pjEntryKind]} · ${money(amount)}`, 'success');
+    flash(`${PJ_ENTRY_TITLE[pjEntryKind]} · ${money(amount)}`, 'success');
     await loadProjects();
     if (fields.account_id && typeof loadAll === 'function') loadAll();   // soldurile conturilor s-au schimbat
 }
@@ -344,8 +597,15 @@ async function deleteEntry(id) {
 }
 
 /* ═══════════════ ORE ═══════════════ */
+function setTimeSign(sign) {
+    pjTimeSign = sign;
+    document.querySelectorAll('#timeModal .pj-sign .seg-tab')
+        .forEach(b => b.classList.toggle('active', +b.dataset.sign === sign));
+}
+
 function openTimeModal() {
     if (!pjCurrent()) { flash('Alege sau creează întâi un proiect', 'error'); return; }
+    setTimeSign(1);
     $('ptHours').value = '';
     $('ptDate').value = pjToday();
     $('ptNote').value = '';
@@ -354,19 +614,20 @@ function openTimeModal() {
 }
 
 async function saveTime() {
-    const hours = parseFloat($('ptHours').value);
-    if (!(hours > 0)) { flash('Câte ore?', 'error'); return; }
+    const abs = parseFloat($('ptHours').value);
+    if (!(abs > 0)) { flash('Câte ore?', 'error'); return; }
+    const hours = abs * pjTimeSign;
     const d = await post('/api/finance/project/time/add', {
         project_id: pjCurrentId, hours, date: $('ptDate').value, note: $('ptNote').value
     });
     if (d.status !== 'success') { flash(d.message || 'Eroare', 'error'); return; }
     closeModal('timeModal');
-    flash(`${pjHours(hours)} pe ${pjCurrent()?.name || 'proiect'}`, 'success');
+    flash(`${hours > 0 ? '+' : '−'}${pjHours(abs)} pe ${pjCurrent()?.name || 'proiect'}`, 'success');
     await loadProjects();
 }
 
 async function deleteTime(id) {
-    if (!confirm('Ștergi sesiunea de lucru?')) return;
+    if (!confirm('Ștergi corecția de ore?')) return;
     await post('/api/finance/project/time/delete', { project_id: pjCurrentId, id });
     await loadProjects();
 }
@@ -608,9 +869,9 @@ async function tickEventOnly() {
 window.pjPaletteActions = () => [
     { icon: '＋', label: 'Proiect nou', sub: 'bani · proiecte', run: () => { switchTab('proiecte'); openProjectModal(); } },
     ...pjProjects.filter(p => (p.status || 'activ') === 'activ').slice(0, 6).flatMap(p => [
-        { icon: '⏱', label: `Ore pe ${p.name}`, sub: 'proiecte', run: () => { switchTab('proiecte'); selectProject(p.id); openTimeModal(); } },
-        { icon: '−', label: `Cheltuială ${p.name}`, sub: 'proiecte', run: () => { switchTab('proiecte'); selectProject(p.id); openEntryModal('cheltuiala'); } },
-        { icon: '+', label: `Încasare ${p.name}`, sub: 'proiecte', run: () => { switchTab('proiecte'); selectProject(p.id); openEntryModal('incasare'); } }
+        { icon: '⏱', label: `Corecție ore ${p.name}`, sub: 'proiecte', run: () => { switchTab('proiecte'); selectProject(p.id); openTimeModal(); } },
+        { icon: '−', label: `Am cumpărat · ${p.name}`, sub: 'proiecte', run: () => { switchTab('proiecte'); selectProject(p.id); openEntryModal('cheltuiala'); } },
+        { icon: '+', label: `Am vândut · ${p.name}`, sub: 'proiecte', run: () => { switchTab('proiecte'); selectProject(p.id); openEntryModal('incasare'); } }
     ])
 ];
 

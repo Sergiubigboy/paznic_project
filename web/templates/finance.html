@@ -8,8 +8,11 @@
 {% block title %}Bani — Chronos OS{% endblock %}
 
 {% block head_extra %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/finance.css') }}?v=3.0">
-<link rel="stylesheet" href="{{ url_for('static', filename='css/finance-projects.css') }}?v=1.1">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/finance.css') }}?v=5.0">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/finance-projects.css') }}?v=5.2">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/finance-ship.css') }}?v=3.0">
+<!-- three.js pentru nava 3D: încărcat la cerere de finance-ship.js -->
+<script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.186.0/build/three.module.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.186.0/examples/jsm/" } }</script>
 <script defer src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
 {% endblock %}
 
@@ -54,19 +57,33 @@
 
   <!-- ═══════════ TABURI ═══════════ -->
   <div class="seg-tabs" role="tablist">
-    <button class="seg-tab active" id="tabConturi"    onclick="switchTab('conturi')">💳 Conturi</button>
-    <button class="seg-tab"        id="tabInvestitii" onclick="switchTab('investitii')">📦 Investiții
+    <button class="seg-tab active" id="tabNava"       onclick="switchTab('nava')">Nava</button>
+    <button class="seg-tab"        id="tabConturi"    onclick="switchTab('conturi')">Conturi</button>
+    <button class="seg-tab"        id="tabInvestitii" onclick="switchTab('investitii')">Investiții
         <span class="seg-tab-count" id="cntStock">0</span></button>
-    <button class="seg-tab"        id="tabPedrum"     onclick="switchTab('pedrum')">🚚 Pe drum
+    <button class="seg-tab"        id="tabPedrum"     onclick="switchTab('pedrum')">Pe drum
         <span class="seg-tab-count" id="cntPending">0</span></button>
-    <button class="seg-tab"        id="tabDatorii"    onclick="switchTab('datorii')">🤝 Datorii
+    <button class="seg-tab"        id="tabDatorii"    onclick="switchTab('datorii')">Datorii
         <span class="seg-tab-count" id="cntDebts">0</span></button>
     <button class="seg-tab"        id="tabProiecte"   onclick="switchTab('proiecte')">Proiecte
         <span class="seg-tab-count" id="cntProjects">0</span></button>
   </div>
 
+  <!-- ══════════════════ NAVA ══════════════════
+       Banii ca o navă 3D care zboară în fundal: echipajul își vede de treabă,
+       camera face singură turul camerelor. Logica: finance-ship.js -->
+  <section class="tab-panel active" id="panelNava">
+    <div class="ship-stage">
+      <div class="ship-host" id="shipHost" aria-hidden="true">
+        <div class="ship-hud"></div>
+        <div class="ship-room-tag"></div>
+      </div>
+      <div class="ship-panel" id="shipPanel" aria-live="polite"></div>
+    </div>
+  </section>
+
   <!-- ══════════════════ CONTURI ══════════════════ -->
-  <section class="tab-panel active" id="panelConturi">
+  <section class="tab-panel" id="panelConturi">
 
     <div class="stat-row">
       <div class="stat-card s-primary">
@@ -342,13 +359,19 @@
 
         <div class="pj-kpis" id="pjdKpis"></div>
 
-        <div class="btn-row pj-actions">
-          <button class="btn btn-sm" onclick="openEntryModal('cheltuiala')">− Cheltuială</button>
-          <button class="btn btn-sm" onclick="openEntryModal('sponsorizare')">+ Sponsorizare</button>
-          <button class="btn btn-sm btn-primary" onclick="openEntryModal('incasare')">+ Încasare</button>
-          <button class="btn btn-sm" onclick="openTimeModal()">+ Ore</button>
-          <button class="btn btn-sm" onclick="openEventModal(null, null, pjCurrentId)">+ În calendar</button>
+        <div class="pj-go">
+          <button class="pj-go-btn out" onclick="openEntryModal('cheltuiala')">
+            <span class="pj-go-sign">−</span><span>Am cumpărat<small>bani băgați</small></span></button>
+          <button class="pj-go-btn in" onclick="openEntryModal('incasare')">
+            <span class="pj-go-sign">+</span><span>Am vândut<small>bani primiți</small></span></button>
         </div>
+        <div class="btn-row pj-actions">
+          <button class="btn btn-sm btn-ghost" onclick="openEntryModal('sponsorizare')">+ Sponsorizare</button>
+          <button class="btn btn-sm btn-ghost" id="pjdTimeBtn" onclick="openTimeModal()">± Ore</button>
+          <button class="btn btn-sm btn-ghost" onclick="openEventModal(null, null, pjCurrentId)">+ Comandă / termen în calendar</button>
+        </div>
+
+        <div class="pj-bilant" id="pjdBilant"></div>
 
         <div class="pj-cols">
           <div>
@@ -736,10 +759,17 @@
       <label class="form-label" for="pjDescInput">Ce e, pe scurt (opțional)</label>
       <input type="text" id="pjDescInput" class="form-input" maxlength="240" placeholder="ex: ce face și pentru cine">
     </div>
+    <div class="form-group">
+      <label class="form-label">Ce fel de proiect</label>
+      <div class="seg-tabs pj-tpl" role="radiogroup" aria-label="Fel">
+        <button type="button" class="seg-tab" data-tpl="vanzari" onclick="setProjectTemplate('vanzari')">Vânzări — bag bani, vând</button>
+        <button type="button" class="seg-tab" data-tpl="ore" onclick="setProjectTemplate('ore')">Pe ore — timp, clienți</button>
+      </div>
+    </div>
     <div class="form-2col">
       <div class="form-group">
         <label class="form-label" for="pjStatusInput">Stare</label>
-        <select id="pjStatusInput" class="form-select">
+        <select id="pjStatusInput" class="form-select" onchange="syncProjectStatus()">
           <option value="activ">Activ</option>
           <option value="pauza">Pe pauză</option>
           <option value="inchis">Închis</option>
@@ -749,6 +779,38 @@
         <label class="form-label" for="pjStartedInput">Pornit pe</label>
         <input type="date" id="pjStartedInput" class="form-input">
       </div>
+    </div>
+    <div class="form-2col" id="pjHoursRow">
+      <div class="form-group">
+        <label class="form-label" for="pjAvgInput">Ore pe zi, în medie</label>
+        <input type="number" id="pjAvgInput" class="form-input" min="0" max="24" step="0.25" inputmode="decimal" placeholder="ex: 2">
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="pjDpwInput">Zile pe săptămână</label>
+        <select id="pjDpwInput" class="form-select">
+          <option value="7">7 — în fiecare zi</option>
+          <option value="6">6</option>
+          <option value="5">5 — doar în timpul săptămânii</option>
+          <option value="4">4</option>
+          <option value="3">3</option>
+          <option value="2">2</option>
+          <option value="1">1</option>
+        </select>
+      </div>
+    </div>
+    <div class="form-hint" id="pjAvgHint" style="margin:-6px 0 14px">Orele se calculează singure din data pornirii. Cât e „Pe pauză”, nu se numără.</div>
+    <div class="form-group">
+      <label class="form-label" for="pjCatsOut">Categorii pentru ce cumperi</label>
+      <input type="text" id="pjCatsOut" class="form-input" maxlength="400" placeholder="echipament, filament, ambalaje…">
+    </div>
+    <div class="form-group">
+      <label class="form-label" for="pjCatsIn">Categorii pentru ce vinzi</label>
+      <input type="text" id="pjCatsIn" class="form-input" maxlength="400" placeholder="produse, comenzi custom…">
+      <div class="form-hint">Separate prin virgulă. Devin butoane când adaugi bani — și orice categorie nouă scrisă o dată apare singură aici.</div>
+    </div>
+    <div class="form-group" id="pjEndedGroup" style="display:none">
+      <label class="form-label" for="pjEndedInput">Închis pe</label>
+      <input type="date" id="pjEndedInput" class="form-input">
     </div>
     <div class="form-group">
       <label class="form-label">Culoare</label>
@@ -768,11 +830,12 @@
     <h2 id="entryModalTitle">Mișcare de bani</h2>
     <input type="hidden" id="peEventId">
     <div class="seg-tabs pj-kind" role="radiogroup" aria-label="Tip">
-      <button type="button" class="seg-tab" data-kind="cheltuiala" onclick="setEntryKind('cheltuiala')">Cheltuială</button>
+      <button type="button" class="seg-tab" data-kind="cheltuiala" onclick="setEntryKind('cheltuiala')">Am cumpărat</button>
       <button type="button" class="seg-tab" data-kind="sponsorizare" onclick="setEntryKind('sponsorizare')">Sponsorizare</button>
-      <button type="button" class="seg-tab" data-kind="incasare" onclick="setEntryKind('incasare')">Încasare</button>
+      <button type="button" class="seg-tab" data-kind="incasare" onclick="setEntryKind('incasare')">Am vândut</button>
     </div>
     <div class="form-hint pj-kind-hint" id="peKindHint"></div>
+    <div class="pj-recent" id="peRecent"></div>
     <div class="form-2col">
       <div class="form-group">
         <label class="form-label" for="peAmount">Sumă (RON)</label>
@@ -783,12 +846,16 @@
         <input type="date" id="peDate" class="form-input">
       </div>
     </div>
-    <div class="form-2col" id="peSpendRow">
-      <div class="form-group">
-        <label class="form-label" for="peCategory">Categorie</label>
-        <input type="text" id="peCategory" class="form-input" list="pjCategoryList" maxlength="40" placeholder="ex: servere">
-        <datalist id="pjCategoryList"></datalist>
-      </div>
+    <div class="form-group" id="peCatRow">
+      <label class="form-label" for="peCategory">Categorie</label>
+      <div class="pj-chips" id="peCatChips" role="radiogroup" aria-label="Categorie"></div>
+      <input type="text" id="peCategory" class="form-input pj-cat-input" list="pjCategoryList" maxlength="40"
+             placeholder="sau scrie una nouă" oninput="syncCatChips()">
+      <datalist id="pjCategoryList"></datalist>
+    </div>
+    <details class="pj-more" id="peMore">
+    <summary>Cont și sursa banilor</summary>
+    <div id="peSpendRow">
       <div class="form-group">
         <label class="form-label" for="peSource">Din ce bani</label>
         <select id="peSource" class="form-select">
@@ -797,14 +864,15 @@
         </select>
       </div>
     </div>
-    <div class="form-group">
+    <div class="form-group" id="peAccountGroup">
       <label class="form-label" for="peAccount">Mișcă și banii din cont (opțional)</label>
       <select id="peAccount" class="form-select"></select>
       <div class="form-hint">Dacă alegi un cont, se face și tranzacția reală acolo — nu mai scrii de două ori.</div>
     </div>
+    </details>
     <div class="form-group">
       <label class="form-label" for="peNote">Notă</label>
-      <input type="text" id="peNote" class="form-input" maxlength="140" placeholder="ex: VPS pe 3 luni, sponsor X, primul client">
+      <input type="text" id="peNote" class="form-input" maxlength="140" placeholder="ex: cutii, imprimantă, comandă Ana">
     </div>
     <div class="btn-row" style="margin-top:20px">
       <button class="btn btn-ghost btn-sm" id="peJustTick" style="display:none" onclick="tickEventOnly()">Doar bifează</button>
@@ -817,27 +885,31 @@
 
 <div class="modal-overlay" id="timeModal">
   <div class="modal">
-    <h2>Ore lucrate</h2>
+    <h2>Corecție de ore</h2>
+    <div class="form-hint" style="margin:-8px 0 16px">Orele se numără singure din media ta zilnică. Aici pui doar abaterile: un weekend în care ai tras tare, o săptămână în care n-ai atins proiectul.</div>
+    <div class="seg-tabs pj-sign" role="radiogroup" aria-label="Semn">
+      <button type="button" class="seg-tab active" data-sign="1" onclick="setTimeSign(1)">Am lucrat mai mult</button>
+      <button type="button" class="seg-tab" data-sign="-1" onclick="setTimeSign(-1)">Am lucrat mai puțin</button>
+    </div>
     <div class="form-2col">
       <div class="form-group">
-        <label class="form-label" for="ptHours">Ore</label>
-        <input type="number" id="ptHours" class="form-input" min="0.25" max="24" step="0.25" inputmode="decimal" placeholder="ex: 2.5">
+        <label class="form-label" for="ptHours">Câte ore</label>
+        <input type="number" id="ptHours" class="form-input" min="0.5" max="200" step="0.5" inputmode="decimal" placeholder="ex: 6">
       </div>
       <div class="form-group">
-        <label class="form-label" for="ptDate">Data</label>
+        <label class="form-label" for="ptDate">Când</label>
         <input type="date" id="ptDate" class="form-input">
       </div>
     </div>
     <div class="btn-row pj-quick">
-      <button class="btn btn-sm" onclick="$('ptHours').value=0.5">30 min</button>
-      <button class="btn btn-sm" onclick="$('ptHours').value=1">1h</button>
-      <button class="btn btn-sm" onclick="$('ptHours').value=2">2h</button>
-      <button class="btn btn-sm" onclick="$('ptHours').value=4">4h</button>
-      <button class="btn btn-sm" onclick="$('ptHours').value=8">8h</button>
+      <button class="btn btn-sm" onclick="$('ptHours').value=2">2 h</button>
+      <button class="btn btn-sm" onclick="$('ptHours').value=6">6 h</button>
+      <button class="btn btn-sm" onclick="$('ptHours').value=14">o săptămână</button>
+      <button class="btn btn-sm" onclick="$('ptHours').value=24">un weekend plin</button>
     </div>
     <div class="form-group" style="margin-top:14px">
-      <label class="form-label" for="ptNote">Pe ce (opțional)</label>
-      <input type="text" id="ptNote" class="form-input" maxlength="140" placeholder="ex: pitch pentru sponsori">
+      <label class="form-label" for="ptNote">De ce (opțional)</label>
+      <input type="text" id="ptNote" class="form-input" maxlength="140" placeholder="ex: hackathon, vacanță, examene">
     </div>
     <div class="btn-row" style="margin-top:20px;justify-content:flex-end">
       <button class="btn btn-ghost" onclick="closeModal('timeModal')">Anulează</button>
@@ -909,6 +981,8 @@
 {% endblock %}
 
 {% block scripts %}
-<script src="{{ url_for('static', filename='js/finance.js') }}?v=4.0"></script>
-<script src="{{ url_for('static', filename='js/finance-projects.js') }}?v=1.1"></script>
+<script src="{{ url_for('static', filename='js/finance.js') }}?v=5.0"></script>
+<script src="{{ url_for('static', filename='js/finance-projects.js') }}?v=5.2"></script>
+<script src="{{ url_for('static', filename='js/finance-ship-textures.js') }}?v=1.1"></script>
+<script src="{{ url_for('static', filename='js/finance-ship.js') }}?v=4.3"></script>
 {% endblock %}

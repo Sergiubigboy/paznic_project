@@ -9,11 +9,11 @@
 
 {% block head_extra %}
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
-<link rel="stylesheet" href="{{ url_for('static', filename='css/health.css') }}?v=1.1">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/health.css') }}?v=5.0">
 <style>
 .gym-section-label {
-    font-size: 9px; font-weight: 800; text-transform: uppercase;
-    letter-spacing: 2px; color: var(--text-faint);
+    font-size: 9px; font-weight: 800; text-transform: none;
+    letter-spacing: 0; color: var(--text-faint);
     margin: 24px 0 10px; display: flex; align-items: center; gap: 8px;
 }
 .gym-section-label::after { content: ''; flex: 1; height: 1px; background: var(--border); }
